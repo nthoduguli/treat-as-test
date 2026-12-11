@@ -193,6 +193,13 @@ println("LRT β = 0 vs. fitted β: χ²(1) = ", round(lrt, digits = 2), ", p = "
 k3 = 3
 push!(fits, (model = "fitted_values_beta0", level = "pooled", participant_id = "", beta = 0.0,
              loglik = ll_beta0, n_obs = n, aic = 2k3 - 2ll_beta0, bic = k3 * log(n) - 2ll_beta0))
+# Predictions of the β = 0 model (outcome values refit with β fixed at 0).
+b0 = grid_best(LL[:, :, :, ib0:ib0])
+beta0_cfg = ModelConfig(values = b0.values)
+for c in CASES
+    push!(preds, (model = "fitted_values_beta0", predict(beta0_cfg, c, 0.0)...))
+end
+values_df.fitted_beta0 = [b0.values[o] for o in OUTCOMES]
 
 # ---------------------------------------------------------------------------
 # Leave-one-case-out cross-validation
@@ -206,9 +213,12 @@ cv = DataFrame()
 for j in eachindex(CASES)
     k_tr, n_tr = copy(k_case), copy(n_case)
     k_tr[j] = n_tr[j] = 0
-    f = grid_best(value_grid_ll(k_tr, n_tr))
+    LL_tr = value_grid_ll(k_tr, n_tr)
+    f = grid_best(LL_tr)
     x = TAU * (Δq[j, :]' * [f.values[o] for o in OUTCOMES] + f.beta * ΔIG[j])
     p_fit = 1 / (1 + exp(-x))
+    f0 = grid_best(LL_tr[:, :, :, ib0:ib0])     # β fixed at 0, values refit
+    p_b0 = 1 / (1 + exp(-TAU * (Δq[j, :]' * [f0.values[o] for o in OUTCOMES])))
     ll_h = [sum(k_tr[i] * log(P_hand[i, jb]) + (n_tr[i] - k_tr[i]) * log(1 - P_hand[i, jb])
                 for i in eachindex(CASES)) for jb in eachindex(BETA_GRID)]
     jb = argmax(ll_h)
@@ -218,11 +228,13 @@ for j in eachindex(CASES)
                p_fitted_values = p_fit, beta_fitted_values = f.beta,
                v_full = f.values[:full_recovery], v_partial = f.values[:partial_recovery],
                v_organ = f.values[:organ_failure],
-               p_hand_set = p_hand, beta_hand_set = BETA_GRID[jb],
-               heldout_ll_fitted_values = score(p_fit), heldout_ll_hand_set = score(p_hand)))
+               p_beta0 = p_b0, p_hand_set = p_hand, beta_hand_set = BETA_GRID[jb],
+               heldout_ll_fitted_values = score(p_fit), heldout_ll_beta0 = score(p_b0),
+               heldout_ll_hand_set = score(p_hand)))
 end
 println("\nLeave-one-case-out CV: held-out log-likelihood  fitted values = ",
-        round(sum(cv.heldout_ll_fitted_values), digits = 2), ",  hand-set = ",
+        round(sum(cv.heldout_ll_fitted_values), digits = 2), ",  β = 0 = ",
+        round(sum(cv.heldout_ll_beta0), digits = 2), ",  hand-set = ",
         round(sum(cv.heldout_ll_hand_set), digits = 2))
 
 # ---------------------------------------------------------------------------

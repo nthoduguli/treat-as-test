@@ -9,11 +9,11 @@ at its final printed size for a two-column paper (text width 7.0 in, column
 width 3.35 in), so include them at natural size, e.g. \includegraphics{fig3a_choices.pdf}:
   fig1_task          text width    task and setup (one example case)
   fig2_model         text width    model diagram
-  fig3a_choices      column width  p(treat) per scenario, steroids vs. control
+  fig3a_choices      column width  p(treat) per scenario, steroids vs. control, with model
   fig3b_diagnosis    column width  diagnosis ratings vs. the Bayesian observer
-  fig3c_effects      column width  main effects on p(treat)
-  fig4a_fit          column width  human vs. model p(treat)
-  fig4b_beta         column width  agreement as a function of β
+  fig4a_fit          column width  human vs. held-out model p(treat)
+  fig4b_beta         column width  log-likelihood as a function of β
+  fig4c_comparison   column width  model comparison (ΔBIC)
 plus results/human_stats.csv and results/model_comparison.csv.
 """
 import sys
@@ -389,10 +389,13 @@ ERR = dict(ecolor=INK, elinewidth=0.7, capsize=2, capthick=0.7)
 fig, ax = plt.subplots(figsize=(COL_W, 2.3), layout="constrained")
 x = np.arange(len(CONDS))
 w = 0.38
-for dx, drug, color in [(-w / 2 - 0.01, "steroids", STEROIDS), (w / 2 + 0.01, "control", CONTROL)]:
+model_p = main.set_index("case").p_treat
+for k, (dx, drug, color) in enumerate([(-w / 2 - 0.01, "steroids", STEROIDS), (w / 2 + 0.01, "control", CONTROL)]):
     d = per_case[per_case.drug == drug].set_index(["urgent", "reversible"]).loc[CONDS]
     ax.bar(x + dx, d.rate, w, color=color, label=drug)
     ax.errorbar(x + dx, d.rate, yerr=[d.rate - d.lo, d.hi - d.rate], fmt="none", **ERR)
+    ax.scatter(x + dx, model_p.loc[d.case], marker="D", s=16, color=MODEL, edgecolor="white",
+               lw=0.7, zorder=5, label=r"model (fitted $\beta$, $V(o)$)" if k == 0 else None)
 # Paired test per condition: exact McNemar on participants who chose
 # differently for the steroid and control case.
 wide = data.pivot_table(index="participant", columns=["urgent", "reversible", "drug"],
@@ -411,8 +414,8 @@ ax.set_xticks(x, COND_LABELS)
 ax.set_ylim(0, 1.17)
 ax.set_yticks(np.linspace(0, 1, 6))
 ax.set_ylabel("p(treat)")
-ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2,
-          handlelength=1.2, columnspacing=1.5)
+ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3,
+          handlelength=1.2, columnspacing=1.2, handletextpad=0.4)
 fig_label(fig, "a")
 save(fig, "fig3a_choices", synthetic)
 
@@ -453,14 +456,13 @@ fig.legend(*ax.get_legend_handles_labels(), frameon=False, loc="outside lower ce
 fig_label(fig, "b")
 save(fig, "fig3b_diagnosis", synthetic)
 
-# (c) main effects: p(treat) by each factor, per-participant marginal rates
+# Main effects on p(treat), per-participant marginal rates (reported in human_stats.csv).
 FACTORS = [("urgency", "urgent", ["nonurgent", "urgent"]),
            ("reversibility", "reversible", ["irreversible", "reversible"]),
            ("drug", "is_steroids", ["control", "steroids"])]
 data["is_steroids"] = data.drug == "steroids"
-fig, ax = plt.subplots(figsize=(COL_W, 2.4), layout="constrained")
 stat_rows = []
-for g, (name, col, levels) in enumerate(FACTORS):
+for name, col, levels in FACTORS:
     rates = data.groupby(["participant", col]).treat.mean().unstack().reindex(columns=[False, True])
     diff = rates[True] - rates[False]
     p = stats.wilcoxon(diff).pvalue if (diff != 0).any() else 1.0
@@ -468,24 +470,6 @@ for g, (name, col, levels) in enumerate(FACTORS):
                           p_treat_level0=rates[False].mean(), p_treat_level1=rates[True].mean(),
                           mean_diff=diff.mean(), n_participants=len(diff),
                           test="Wilcoxon signed-rank", p_value=p))
-    colors = [CONTROL, STEROIDS] if name == "drug" else [NEUTRAL, NEUTRAL]
-    for k, lvl in enumerate([False, True]):
-        xi = g * 2.6 + k
-        m = rates[lvl].mean()
-        lo, hi = boot_ci(rates[lvl])
-        ax.bar(xi, m, 0.85, color=colors[k])
-        ax.errorbar(xi, m, yerr=[[m - lo], [hi - m]], fmt="none", **ERR)
-    sig_bracket(ax, g * 2.6 - 0.42, g * 2.6 + 1.42, 1.04, p)
-    ax.text(g * 2.6 + 0.5, 1.13, f"Δ = {diff.mean():+.2f}\n" + ("p < 0.001" if p < 0.001 else f"p = {p:.3f}"),
-            ha="center", va="bottom", fontsize=6.5, color=INK)
-ax.set_xticks([g * 2.6 + k for g in range(3) for k in range(2)],
-              [lvl for _, _, levels in FACTORS for lvl in levels], rotation=30, ha="right",
-              rotation_mode="anchor")
-ax.set_ylim(0, 1.32)
-ax.set_yticks(np.linspace(0, 1, 6))
-ax.set_ylabel("p(treat)")
-fig_label(fig, "c")
-save(fig, "fig3c_effects", synthetic)
 # Urgency × reversibility: the reversibility effect within urgent and within
 # non-urgent cases (per participant, averaged over drug), and their difference.
 cell = data.groupby(["participant", "urgent", "reversible"]).treat.mean().unstack(["urgent", "reversible"])
@@ -507,62 +491,89 @@ pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows).to_csv(RESULTS / "huma
 # ---------------------------------------------------------------------------
 # Figure 4: model vs. humans
 # ---------------------------------------------------------------------------
-# (a) human vs. model p(treat) at the fitted β
+V_FIT, V_HAND = r"fitted $\beta$, $V(o)$", r"hand-set $V(o)$"
+
+# (a) human vs. held-out model p(treat). Each case is predicted by the model
+# refit to the other 7 cases (leave-one-case-out), so r is not inflated by
+# fitting 4 parameters to 8 points.
+cv = pd.read_csv(RESULTS / "cv_leave_one_case_out.csv").rename(columns={"case_id": "case"})
+m = cv.merge(per_case[["case", "rate", "drug"]], on="case")
+r_cv = {k: np.corrcoef(m[k], m.rate)[0, 1] for k in ["p_fitted_values", "p_beta0", "p_hand_set"]}
 fig, ax = plt.subplots(figsize=(COL_W, 3.15), layout="constrained")
-m = main.merge(per_case[["case", "rate", "lo", "hi"]], on="case")
-mh = hand.merge(per_case[["case", "rate"]], on="case").set_index("case").loc[m.case]
-for (_, r), ph in zip(m.iterrows(), mh.p_treat):
-    ax.plot([ph, r.p_treat], [r.rate, r.rate], color=NEUTRAL, lw=0.6, zorder=1)
-ax.scatter(mh.p_treat, mh.rate, marker="o", s=16, facecolor="white", edgecolor=NEUTRAL,
-           lw=0.8, label=f"hand-set values (β = {beta_hand:g})", zorder=1.5)
+for _, r in m.iterrows():
+    ax.plot([r.p_hand_set, r.p_fitted_values], [r.rate, r.rate], color=NEUTRAL, lw=0.6, zorder=1)
+ax.scatter(m.p_hand_set, m.rate, marker="o", s=16, facecolor="white", edgecolor=NEUTRAL,
+           lw=0.8, label=V_HAND, zorder=1.5)
 for drug, marker, color in [("steroids", "o", STEROIDS), ("control", "s", CONTROL)]:
     d = m[m.drug == drug]
-    ax.scatter(d.p_treat, d.rate, marker=marker, s=24, color=color, edgecolor="white",
-               lw=0.8, label=drug, zorder=2)
+    ax.scatter(d.p_fitted_values, d.rate, marker=marker, s=24, color=color, edgecolor="white",
+               lw=0.8, label=f"{drug} ({V_FIT})", zorder=2)
 identity_axes(ax, 0, 1.02)
 ax.lines[-1].set_linewidth(0.7)
-r_fit = np.corrcoef(m.p_treat, m.rate)[0, 1]
-r_hand = np.corrcoef(mh.p_treat, mh.rate)[0, 1]
-ax.text(0.97, 0.11, f"r = {r_fit:.2f}", transform=ax.transAxes, ha="right", fontsize=8, color=INK)
-ax.text(0.97, 0.04, f"hand-set values: r = {r_hand:.2f}", transform=ax.transAxes, ha="right",
-        fontsize=6.5, color=MUTED)
-ax.set_xlabel(f"model p(treat)  (fitted values, β = {beta_main:g})")
+for k, (key, lab) in enumerate([("p_fitted_values", V_FIT), ("p_beta0", r"$\beta = 0$, fitted $V(o)$"),
+                                ("p_hand_set", V_HAND)]):
+    ax.text(0.97, 0.04 + 0.065 * (2 - k), f"{lab}:  r = {r_cv[key]:.2f}", transform=ax.transAxes,
+            ha="right", fontsize=6.5, color=INK if k == 0 else MUTED)
+ax.text(0.97, 0.04 + 0.065 * 3, "held-out r", transform=ax.transAxes, ha="right", fontsize=6.5,
+        color=INK, fontweight="bold")
+ax.set_xlabel("model p(treat), held out (leave-one-case-out)")
 ax.set_ylabel("human p(treat)")
 ax.legend(frameon=False, loc="upper left", handletextpad=0.3)
 fig_label(fig, "a")
 save(fig, "fig4a_fit", synthetic)
 
-# (b) agreement vs. β: correlation across the 8 scenarios, and log-likelihood
+# (b) log-likelihood of the choices as a function of β, outcome values held
+# at their fitted (or hand-set) values
 y = data.treat.to_numpy()
 def sweep_curve(model):
     rows = []
     for b, g in sweep[sweep.model == model].groupby("beta"):
-        p = g.set_index("case").p_treat
-        p_resp = p.loc[data.case].to_numpy()
-        rows.append(dict(beta=b, r=np.corrcoef(p.loc[per_case.case], per_case.rate)[0, 1],
-                         loglik=np.sum(np.where(y == 1, np.log(p_resp), np.log(1 - p_resp)))))
+        p_resp = g.set_index("case").p_treat.loc[data.case].to_numpy()
+        rows.append(dict(beta=b, loglik=np.sum(np.where(y == 1, np.log(p_resp), np.log(1 - p_resp)))))
     return pd.DataFrame(rows)
 curve, curve_hand = sweep_curve(MAIN), sweep_curve(HAND)
 best = curve.loc[curve.loglik.idxmax()]
-fig, (ax_r, ax_ll) = plt.subplots(2, 1, sharex=True, figsize=(COL_W, 3.15), layout="constrained")
-for a_, col, ylabel in [(ax_r, "r", "r (human, model)\nacross 8 scenarios"),
-                        (ax_ll, "loglik", "log-likelihood\nof choices")]:
-    a_.axvspan(curve.beta.min(), 0, color="#efefef", zorder=0, lw=0)
-    a_.plot(curve_hand.beta, curve_hand[col], color=NEUTRAL, lw=1.0, label="hand-set values")
-    a_.plot(curve.beta, curve[col], color=MODEL, lw=1.5, label="fitted values")
-    a_.axvline(beta_main, color=INK, lw=0.7, ls="--")
-    a_.set_ylabel(ylabel)
-ax_r.text(curve.beta.min() + 0.8, ax_r.get_ylim()[0] + 0.01, "β < 0:\naverse to treat-as-test action",
-          fontsize=6.5, color=MUTED, va="bottom")
-ax_ll.plot(best.beta, best.loglik, "o", color=INK, ms=3.5)
-lo, hi = ax_ll.get_ylim()
-ax_ll.annotate(f"fitted β = {beta_main:g}", (best.beta, best.loglik),
-               xytext=(best.beta + 2.5, lo + 0.3 * (hi - lo)), fontsize=6.5, color=INK,
-               arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6))
-ax_r.legend(frameon=False, loc="upper right", handlelength=1.5)
-ax_ll.set_xlabel("β (weight on information gain)")
+fig, ax = plt.subplots(figsize=(COL_W, 2.2), layout="constrained")
+ax.axvspan(curve.beta.min(), 0, color="#efefef", zorder=0, lw=0)
+ax.plot(curve_hand.beta, curve_hand.loglik, color=NEUTRAL, lw=1.0, label=V_HAND)
+ax.plot(curve.beta, curve.loglik, color=MODEL, lw=1.5, label=r"fitted $V(o)$")
+ax.axvline(beta_main, color=INK, lw=0.7, ls="--")
+ax.plot(best.beta, best.loglik, "o", color=INK, ms=3.5)
+lo, hi = ax.get_ylim()
+ax.text(curve.beta.min() + 0.8, lo + 0.03 * (hi - lo), "β < 0:\naverse to treat-as-test action",
+        fontsize=6.5, color=MUTED, va="bottom")
+ax.annotate(rf"fitted $\beta$ = {beta_main:g}", (best.beta, best.loglik),
+            xytext=(best.beta + 2.5, lo + 0.45 * (hi - lo)), fontsize=6.5, color=INK,
+            arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6))
+ax.set_xlabel("β (weight on information gain)")
+ax.set_ylabel("log-likelihood of choices")
+ax.legend(frameon=False, loc="upper right", handlelength=1.5)
 fig_label(fig, "b")
 save(fig, "fig4b_beta", synthetic)
+
+# (c) model comparison: ΔBIC relative to the best model. Gray: hand-set V(o)
+# with β fitted (the full model and its ablations); orange: V(o) fitted.
+MODEL_LABELS = {"fitted_values": r"fitted $\beta$, $V(o)$",
+                "fitted_values_beta0": r"$\beta = 0$, fitted $V(o)$",
+                "full": r"full (fitted $\beta$)", "ignore_urgency": "ignore urgency",
+                "unequal_prior": "unequal prior", "ignore_reversibility": "ignore reversibility"}
+cmp_ = fits[fits.level == "pooled"].set_index("model")
+dbic = (cmp_.bic - cmp_.bic.min()).loc[list(MODEL_LABELS)].sort_values()
+fig, ax = plt.subplots(figsize=(COL_W, 2.0), layout="constrained")
+yy = np.arange(len(dbic))
+colors = [MODEL if k.startswith("fitted_values") else NEUTRAL for k in dbic.index]
+ax.barh(yy, dbic.values, 0.65, color=colors)
+for yi, v in zip(yy, dbic.values):
+    ax.text(v + 1.5, yi, f"{v:.1f}", va="center", fontsize=6.5, color=INK)
+ax.set_yticks(yy, [MODEL_LABELS[k] for k in dbic.index])
+ax.invert_yaxis()
+ax.set_xlim(0, dbic.max() * 1.15)
+ax.set_xlabel("ΔBIC (lower is better)")
+from matplotlib.patches import Patch
+ax.legend(handles=[Patch(color=MODEL, label=r"fitted $V(o)$"), Patch(color=NEUTRAL, label=V_HAND)],
+          frameon=False, loc="upper right", handlelength=1.0)
+fig_label(fig, "c")
+save(fig, "fig4c_comparison", synthetic)
 
 # ---------------------------------------------------------------------------
 # Tables

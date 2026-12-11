@@ -33,18 +33,18 @@ results/
   parameter_ci.csv             # profile-likelihood 95% CIs for β and the fitted values
   profile_likelihood.csv       # the profile log-likelihood curves behind those CIs
   beta0_test.csv               # likelihood-ratio test of β = 0 (values fitted)
-  cv_leave_one_case_out.csv    # held-out predictions: fitted vs. hand-set values
+  cv_leave_one_case_out.csv    # held-out predictions: fitted β, V(o); β = 0, fitted V(o); hand-set V(o)
   model_comparison.csv         # AIC/BIC per model variant
   human_stats.csv              # effects on p(treat): main effects, steroid vs. control per condition,
                                #   reversibility within urgent / nonurgent and their difference
   figures/                     # .pdf (for LaTeX) + .png (preview), drawn at print size
     fig1_task                  # text width   task and setup (example case)
     fig2_model                 # text width   model diagram
-    fig3a_choices              # column width p(treat) per scenario, steroids vs. control
+    fig3a_choices              # column width p(treat) per scenario, steroids vs. control, with model
     fig3b_diagnosis            # column width diagnosis ratings vs. the Bayesian observer
-    fig3c_effects              # column width main effects on p(treat)
-    fig4a_fit                  # column width human vs. model p(treat) (fitted vs. hand-set values)
-    fig4b_beta                 # column width agreement as a function of β
+    fig4a_fit                  # column width human vs. held-out (leave-one-case-out) model p(treat)
+    fig4b_beta                 # column width log-likelihood as a function of β
+    fig4c_comparison           # column width ΔBIC across models and ablations
 ```
 
 ## Figures in LaTeX
