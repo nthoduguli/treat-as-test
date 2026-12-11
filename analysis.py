@@ -89,10 +89,19 @@ fits = pd.read_csv(RESULTS / "fitted_beta.csv")
 sweep = pd.read_csv(RESULTS / "beta_sweep.csv").rename(columns={"case_id": "case"})
 FIGS.mkdir(parents=True, exist_ok=True)
 
-full = preds[preds.model == "full"].merge(cases, on="case")
-beta_full = full.beta.iloc[0]
+# Main model: β and the outcome values V(o) fitted jointly ("fitted_values").
+# The hand-set-values model ("full") is kept as a comparison in Fig 4.
+MAIN, HAND = "fitted_values", "full"
+main = preds[preds.model == MAIN].merge(cases, on="case")
+hand = preds[preds.model == HAND].merge(cases, on="case")
+beta_main, beta_hand = main.beta.iloc[0], hand.beta.iloc[0]
+vals = pd.read_csv(RESULTS / "fitted_values.csv").set_index("outcome").fitted
+def fmt_v(o):
+    v = vals[o]
+    return f"+{v:g}" if v > 0 else ("0" if v == 0 else f"−{-v:g}")
 # Model's predicted diagnosis rating for each response, given the outcome seen.
-data = data.merge(full[["case", "rating_T", "rating_N"]], on="case")
+# (The diagnosis does not depend on V(o) or β, so all models agree here.)
+data = data.merge(main[["case", "rating_T", "rating_N"]], on="case")
 data["model_rating"] = np.where(data.treat == 1, data.rating_T, data.rating_N)
 
 # Per-case observed treat rate with a bootstrap CI over participants.
@@ -273,10 +282,11 @@ decide = box(4.2, TOP, 5.0, H, "2  Decide whether to treat",
              [(r"$U(a) = \mathrm{E}_{d\sim P(d)}[\,V(o)\mid a\,] + \beta\,\mathrm{IG}(a)$", plain),
               (r"$\mathrm{IG}(a) = H[P(d)] - \mathrm{E}_{o\mid a}\,H[P(d\mid a,o)]$", plain),
               (r"$P(a) = \mathrm{softmax}(\tau\,U(a)),\ \ \tau = 0.3$", plain),
-              (r"$a \in$ {treat, no treat};  $\beta$ fitted to choices", small),
-              ([(r"$V(o)$: improve +4,", None), (" same 0", URG), (",", None),
-                (" full recovery −3", REV), (",", None)], small),
-               ([("partial recovery −12", REV), (",", None), (" organ failure −15", URG)], small)])
+              (r"$a \in$ {treat, no treat};  $\beta$, $V(o)$ fitted", small),
+              ([(rf"$V(o)$: improve {fmt_v('improve')},", None), (f" same {fmt_v('same')}", URG), (",", None),
+                (f" full recovery {fmt_v('full_recovery')}", REV), (",", None)], small),
+               ([(f"partial recovery {fmt_v('partial_recovery')}", REV), (",", None),
+                 (f" organ failure {fmt_v('organ_failure')}", URG)], small)])
 outcome = box(10.0, TOP, 5.4, H, "3  Observe outcome",
               [([(r"$o \sim P(o \mid a, d, \mathrm{drug},$", None), (r" $u$", URG), (r"$,$", None),
                  (r" $r$", REV), (r"$)$", None)], plain),
@@ -426,7 +436,12 @@ left, right = fig.subfigures(1, 2, width_ratios=[1, 1.25])
 
 # (a) human vs. model p(treat) at the fitted β
 ax = left.subplots()
-m = full.merge(per_case[["case", "rate", "lo", "hi"]], on="case")
+m = main.merge(per_case[["case", "rate", "lo", "hi"]], on="case")
+mh = hand.merge(per_case[["case", "rate"]], on="case").set_index("case").loc[m.case]
+for (_, r), ph in zip(m.iterrows(), mh.p_treat):
+    ax.plot([ph, r.p_treat], [r.rate, r.rate], color=NEUTRAL, lw=0.8, zorder=1)
+ax.scatter(mh.p_treat, mh.rate, marker="o", s=40, facecolor="white", edgecolor=NEUTRAL,
+           lw=1.2, label=f"hand-set values (β = {beta_hand:g})", zorder=1.5)
 for drug, marker, color in [("steroids", "o", STEROIDS), ("control", "s", CONTROL)]:
     d = m[m.drug == drug]
     ax.scatter(d.p_treat, d.rate, marker=marker, s=60, color=color, edgecolor="white",
@@ -436,36 +451,43 @@ for _, r in m.iterrows():
                 textcoords="offset points", fontsize=8, color=MUTED)
 identity_axes(ax, 0, 1.02)
 r_fit = np.corrcoef(m.p_treat, m.rate)[0, 1]
-ax.text(0.97, 0.05, f"r = {r_fit:.2f}", transform=ax.transAxes, ha="right", fontsize=11, color=INK)
-ax.set_xlabel(f"model p(treat)  (full model, fitted β = {beta_full:g})")
+r_hand = np.corrcoef(mh.p_treat, mh.rate)[0, 1]
+ax.text(0.97, 0.10, f"r = {r_fit:.2f}", transform=ax.transAxes, ha="right", fontsize=11, color=INK)
+ax.text(0.97, 0.04, f"hand-set values: r = {r_hand:.2f}", transform=ax.transAxes, ha="right",
+        fontsize=8.5, color=MUTED)
+ax.set_xlabel(f"model p(treat)  (fitted values, β = {beta_main:g})")
 ax.set_ylabel("human p(treat)")
 ax.legend(frameon=False, loc="upper left", fontsize=9)
 panel_label(ax, "a", x=-0.18)
 
 # (b) agreement vs. β: correlation across the 8 scenarios, and log-likelihood
 y = data.treat.to_numpy()
-rows = []
-for b, g in sweep[sweep.model == "full"].groupby("beta"):
-    p = g.set_index("case").p_treat
-    p_resp = p.loc[data.case].to_numpy()
-    rows.append(dict(beta=b, r=np.corrcoef(p.loc[per_case.case], per_case.rate)[0, 1],
-                     loglik=np.sum(np.where(y == 1, np.log(p_resp), np.log(1 - p_resp)))))
-curve = pd.DataFrame(rows)
+def sweep_curve(model):
+    rows = []
+    for b, g in sweep[sweep.model == model].groupby("beta"):
+        p = g.set_index("case").p_treat
+        p_resp = p.loc[data.case].to_numpy()
+        rows.append(dict(beta=b, r=np.corrcoef(p.loc[per_case.case], per_case.rate)[0, 1],
+                         loglik=np.sum(np.where(y == 1, np.log(p_resp), np.log(1 - p_resp)))))
+    return pd.DataFrame(rows)
+curve, curve_hand = sweep_curve(MAIN), sweep_curve(HAND)
 best = curve.loc[curve.loglik.idxmax()]
 ax_r, ax_ll = right.subplots(2, 1, sharex=True)
 for a_, col, ylabel in [(ax_r, "r", "r (human, model)\nacross 8 scenarios"),
                         (ax_ll, "loglik", "log-likelihood\nof choices")]:
     a_.axvspan(curve.beta.min(), 0, color="#efefef", zorder=0)
-    a_.plot(curve.beta, curve[col], color=MODEL, lw=2)
-    a_.axvline(beta_full, color=INK, lw=1, ls="--")
+    a_.plot(curve_hand.beta, curve_hand[col], color=NEUTRAL, lw=1.5, label="hand-set values")
+    a_.plot(curve.beta, curve[col], color=MODEL, lw=2, label="fitted values")
+    a_.axvline(beta_main, color=INK, lw=1, ls="--")
     a_.set_ylabel(ylabel)
-ax_r.text(curve.beta.min() + 0.6, ax_r.get_ylim()[1], "β < 0:\ndiagnostic drug penalized",
-          fontsize=8.5, color=MUTED, va="top")
+ax_r.text(curve.beta.min() + 0.6, ax_r.get_ylim()[0] + 0.01, "β < 0:\naverse to treat-as-test action",
+          fontsize=8.5, color=MUTED, va="bottom")
 ax_ll.plot(best.beta, best.loglik, "o", color=INK, ms=6)
 lo, hi = ax_ll.get_ylim()
-ax_ll.annotate(f"fitted β = {beta_full:g}\n(max likelihood)", (best.beta, best.loglik),
+ax_ll.annotate(f"fitted β = {beta_main:g}\n(max likelihood)", (best.beta, best.loglik),
                xytext=(best.beta + 2, lo + 0.3 * (hi - lo)), fontsize=8.5, color=INK,
                arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
+ax_r.legend(frameon=False, loc="upper right", fontsize=8.5)
 ax_ll.set_xlabel("β (weight on information gain)")
 panel_label(ax_r, "b", x=-0.2, y=1.08)
 save(fig, "fig4_model_vs_human.png", synthetic)
