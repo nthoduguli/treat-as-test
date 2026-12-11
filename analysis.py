@@ -348,15 +348,12 @@ diagnose = box(cols[2][0], MID_B, cols[2][1], MID_H, "4  Diagnose",
 
 # Top: the observed case, one line.
 top_b = MID_B + MID_H + GAP + 0.05
-case = frame(cols[0][0], top_b, 5.3, ROW_H)
+case = frame(cols[0][0], top_b, TEXT_W - 0.04, ROW_H)
 yc = case["cy"]
 xe = rich_line(ax, case["l"] + PAD, yc, [("1  Case (observed)", None)], fontsize=7.5, va="center", weight="bold")
 rich_line(ax, xe + 0.15, yc, [("drug: steroids or control", None), ("  ·  ", None),
                               ("urgent $u$", URG), (": yes / no", None), ("  ·  ", None),
                               ("reversible $r$", REV), (": yes / no", None)], va="center")
-# Key for the highlights, top right.
-rich_line(ax, TEXT_W - 0.05, yc, [("highlighted:", None), (" urgency", URG), (" reversibility", REV)],
-          fontsize=6.5, color=MUTED, va="center", ha="right")
 # Bottom: the hidden disease, one line.
 prior = frame(cols[0][0], 0.02, TEXT_W - 0.04, ROW_H, fc=CARD, ec=MUTED, ls="--")
 xe = rich_line(ax, prior["l"] + PAD, prior["cy"], [("Disease $d$ (hidden)", None)], fontsize=7.5,
