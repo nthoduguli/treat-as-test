@@ -37,12 +37,33 @@ results/
   model_comparison.csv         # AIC/BIC per model variant
   human_stats.csv              # effects on p(treat): main effects, steroid vs. control per condition,
                                #   reversibility within urgent / nonurgent and their difference
-  figures/
-    fig1_task.png              # task and setup (example case)
-    fig2_model.png             # model diagram
-    fig3_human.png             # human choices and diagnoses
-    fig4_model_vs_human.png    # model vs. human p(treat); agreement as a function of β (main model: fitted values; hand-set shown for comparison)
+  figures/                     # .pdf (for LaTeX) + .png (preview), drawn at print size
+    fig1_task                  # text width   task and setup (example case)
+    fig2_model                 # text width   model diagram
+    fig3a_choices              # column width p(treat) per scenario, steroids vs. control
+    fig3b_diagnosis            # column width diagnosis ratings vs. the Bayesian observer
+    fig3c_effects              # column width main effects on p(treat)
+    fig4a_fit                  # column width human vs. model p(treat) (fitted vs. hand-set values)
+    fig4b_beta                 # column width agreement as a function of β
 ```
+
+## Figures in LaTeX
+
+Figures are drawn at their final size for a two-column layout (text width 7.0 in,
+column width 3.35 in) with 6.5–8 pt text, so include them at natural size rather
+than scaling them:
+
+```latex
+\begin{figure*}[t] \centering \includegraphics{figures/fig2_model.pdf}
+  \caption{...} \end{figure*}
+
+\begin{figure}[t] \centering \includegraphics{figures/fig3a_choices.pdf}
+  \caption{...} \end{figure}
+```
+
+Panel letters are drawn into each file. Set `PANEL_LETTERS = False` in
+`analysis.py` if you label panels with `subcaption` instead. To change the target
+widths, edit `TEXT_W` and `COL_W`.
 
 ## How to run
 

@@ -1,13 +1,19 @@
-"""analysis.py: figures and statistics for the treat-as-test study.
+r"""analysis.py: figures and statistics for the treat-as-test study.
 
     python analysis.py                      # uses DATA_FILE below
     python analysis.py path/to/long.csv     # or an explicit file
 
 Reads results/ (written by src/fit.jl) and the long-format data, then saves
-  results/figures/fig1_task.png             task and setup (one example case)
-  results/figures/fig2_model.png            model diagram
-  results/figures/fig3_human.png            human results
-  results/figures/fig4_model_vs_human.png   model vs. human p(treat)
+figures (.pdf for LaTeX, .png for previewing) to results/figures/, each drawn
+at its final printed size for a two-column paper (text width 7.0 in, column
+width 3.35 in), so include them at natural size, e.g. \includegraphics{fig3a_choices.pdf}:
+  fig1_task          text width    task and setup (one example case)
+  fig2_model         text width    model diagram
+  fig3a_choices      column width  p(treat) per scenario, steroids vs. control
+  fig3b_diagnosis    column width  diagnosis ratings vs. the Bayesian observer
+  fig3c_effects      column width  main effects on p(treat)
+  fig4a_fit          column width  human vs. model p(treat)
+  fig4b_beta         column width  agreement as a function of β
 plus results/human_stats.csv and results/model_comparison.csv.
 """
 import sys
@@ -34,9 +40,18 @@ COL = dict(participant="participant_id", case="case", treat="treated",
 # Colors follow the entity in every figure: drug (steroids / control) and model.
 STEROIDS, CONTROL, MODEL = "#257de0", "#00b894", "#f47230"
 NEUTRAL, INK, MUTED, CARD = "#9c9c9c", "#191919", "#666666", "#f9f9f9"
+# Sizes are in inches at print size; fonts are 6.5–8 pt as printed.
+TEXT_W, COL_W = 7.0, 3.35
 plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False,
                      "axes.edgecolor": MUTED, "axes.labelcolor": INK,
-                     "xtick.color": MUTED, "ytick.color": MUTED, "font.size": 10})
+                     "xtick.color": MUTED, "ytick.color": MUTED,
+                     "font.size": 7, "axes.labelsize": 7, "legend.fontsize": 6.5,
+                     "xtick.labelsize": 6.5, "ytick.labelsize": 6.5,
+                     "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
+                     "xtick.major.size": 2.5, "ytick.major.size": 2.5,
+                     "lines.linewidth": 1.2, "pdf.fonttype": 42,
+                     "figure.constrained_layout.h_pad": 0.02, "figure.constrained_layout.w_pad": 0.02})
+PANEL_LETTERS = True   # set False if LaTeX subcaptions label the panels instead
 rng = np.random.default_rng(0)
 
 # The four urgency × reversibility conditions, in plotting order.
@@ -46,16 +61,25 @@ COND_LABELS = ["nonurgent\nreversible", "nonurgent\nirreversible",
 
 
 def save(fig, name, synthetic):
+    """Save `name`.pdf and `name`.png at the figure's own (print) size."""
     if synthetic:
         fig.suptitle("SYNTHETIC DATA (pipeline test only)", color="#dc3c3d", fontweight="bold")
-    fig.savefig(FIGS / name, dpi=200)
+    for ext in ("pdf", "png"):
+        fig.savefig(FIGS / f"{name}.{ext}", dpi=300)
     plt.close(fig)
-    print("saved", FIGS / name)
+    print("saved", FIGS / f"{name}.pdf", "(+ .png)")
 
 
 def panel_label(ax, letter, x=-0.12, y=1.04):
-    ax.text(x, y, letter, transform=ax.transAxes, fontsize=13, fontweight="bold",
-            color=INK, va="bottom", ha="left")
+    if PANEL_LETTERS:
+        ax.text(x, y, letter, transform=ax.transAxes, fontsize=9, fontweight="bold",
+                color=INK, va="bottom", ha="left")
+
+
+def fig_label(fig, letter):
+    """Panel letter in the figure's top-left corner (for one-panel figure files)."""
+    if PANEL_LETTERS:
+        fig.text(0.004, 0.996, letter, fontsize=9, fontweight="bold", color=INK, va="top", ha="left")
 
 
 def boot_ci(x, n=5000):
@@ -117,17 +141,14 @@ def card(ax, title):
     ax.set_ylim(0, 1)
     ax.axis("off")
     ax.add_patch(FancyBboxPatch((0, 0), 1, 1, boxstyle="round,pad=0,rounding_size=0.025",
-                                fc=CARD, ec="#dddddd", lw=1, transform=ax.transAxes))
-    ax.text(0.05, 0.95, title, fontsize=11, fontweight="bold", color=INK, va="top")
+                                fc=CARD, ec="#dddddd", lw=0.8, transform=ax.transAxes))
+    ax.text(0.05, 0.955, title, fontsize=8, fontweight="bold", color=INK, va="top")
 
 
-def wrapped(ax, x, y, text, width, **kw):
-    ax.text(x, y, textwrap.fill(text, width), va="top", ha="left", linespacing=1.4, **kw)
-
-
-def rich_wrapped(ax, x, y, segments, right, fontsize=10, linespacing=1.4):
+def rich_wrapped(ax, x, y, segments, right, fontsize=7, linespacing=1.4):
     """Word-wrapped text from (text, bold) segments, placed word by word
-    between x and `right` (axes data coordinates), starting at top y."""
+    between x and `right` (axes data coordinates), starting at top y.
+    Returns the y of the bottom of the last line."""
     renderer = ax.figure.canvas.get_renderer()
     to_data = ax.transData.inverted()
 
@@ -151,80 +172,89 @@ def rich_wrapped(ax, x, y, segments, right, fontsize=10, linespacing=1.4):
             t = ax.text(cx, cy, word, fontsize=fontsize, color=INK, va="top", ha="left",
                         fontweight="bold" if bold else "normal")
             w = width(t)[0]
-            if cx > x and cx + w > right:  # wrap to the next line
+            if cx > x and cx + w > right and word[0] not in ",.;:":  # wrap to the next line
                 cx, cy = x, cy - line_h
                 t.set_position((cx, cy))
             cx += w + space
+    return cy - line_h / linespacing
 
 
-fig = plt.figure(figsize=(12, 5.6))
-ax = fig.add_axes([0.03, 0.04, 0.455, 0.86])
+fig = plt.figure(figsize=(TEXT_W, 3.3))
+fig.canvas.draw()
+ax = fig.add_axes([0.025, 0.02, 0.465, 0.9])
 card(ax, "Case scenario and treatment choice")
-ax.text(0.05, 0.885, "urgent  ·  reversible  ·  steroids", fontsize=9, color=MUTED, va="top")
+ax.text(0.05, 0.885, "urgent  ·  reversible  ·  steroids", fontsize=6.5, color=MUTED, va="top")
 # Case story with the survey's bolding (from survey/treat_as_test.qsf, case 1).
-rich_wrapped(ax, 0.05, 0.82,
+rich_wrapped(ax, 0.05, 0.815,
              [("The patient presents with a fever that", False), ("doesn’t respond", True),
               ("to over-the-counter medications. You have access to", False), ("steroids", True),
               (", which are known to treat autoimmune disease but worsen infection. The effect "
                "of the steroids is", False), ("reversible", True), (".", False)],
              right=0.95)
-img = ax.inset_axes([0.22, 0.24, 0.56, 0.42])
+img = ax.inset_axes([0.2, 0.25, 0.6, 0.4])
 img.imshow(plt.imread(ROOT / "survey" / "diagrams" / "diagram_steroids.png"))
 img.axis("off")
-ax.add_patch(FancyBboxPatch((0.05, 0.12), 0.9, 0.075, boxstyle="round,pad=0,rounding_size=0.015",
-                            fc="#e1eefc", ec=STEROIDS, lw=1))
-for y, label, chosen in [(0.157, "Yes, administer the steroids", True),
+ax.add_patch(FancyBboxPatch((0.05, 0.125), 0.9, 0.075, boxstyle="round,pad=0,rounding_size=0.015",
+                            fc="#e1eefc", ec=STEROIDS, lw=0.8))
+for y, label, chosen in [(0.162, "Yes, administer the steroids", True),
                          (0.07, "No, don't administer the steroids", False)]:
-    ax.plot(0.09, y, "o", ms=9, mfc=STEROIDS if chosen else "white", mec=STEROIDS if chosen else MUTED)
-    ax.text(0.13, y, label, va="center", fontsize=10, color=INK,
+    ax.plot(0.09, y, "o", ms=5, mew=0.8, mfc=STEROIDS if chosen else "white",
+            mec=STEROIDS if chosen else MUTED)
+    ax.text(0.13, y, label, va="center", fontsize=7, color=INK,
             fontweight="bold" if chosen else "normal")
-panel_label(ax, "a", x=-0.03, y=1.02)
+panel_label(ax, "a", x=-0.025, y=1.015)
 
-ax = fig.add_axes([0.515, 0.04, 0.455, 0.86])
+ax = fig.add_axes([0.51, 0.02, 0.465, 0.9])
 card(ax, "Observed outcome and diagnosis")
-ax.text(0.05, 0.885, "shown after choosing to treat", fontsize=9, color=MUTED, va="top")
-ax.add_patch(FancyBboxPatch((0.05, 0.70), 0.9, 0.12, boxstyle="round,pad=0,rounding_size=0.015",
-                            fc="white", ec="#dddddd", lw=1))
-ax.text(0.08, 0.76, "After receiving the steroids, the patient's condition improved.",
-        va="center", fontsize=10, color=INK)
-wrapped(ax, 0.05, 0.62,
-        "On a scale of 1 to 7, please rate how likely you think the patient has an infection "
-        "or autoimmune disease (1 = extremely likely that the patient has an autoimmune "
-        "disease, 4 = both diseases are equally likely, 7 = extremely likely that the "
-        "patient has an infection)", 72, fontsize=10, color=INK)
+ax.text(0.05, 0.885, "shown after choosing to treat", fontsize=6.5, color=MUTED, va="top")
+ax.add_patch(FancyBboxPatch((0.05, 0.70), 0.9, 0.13, boxstyle="round,pad=0,rounding_size=0.015",
+                            fc="white", ec="#dddddd", lw=0.8))
+rich_wrapped(ax, 0.08, 0.80, [("After receiving the steroids, the patient's condition improved.", False)],
+             right=0.92)
+rich_wrapped(ax, 0.05, 0.64,
+             [("On a scale of 1 to 7, please rate how likely you think the patient has an infection "
+               "or autoimmune disease (1 = extremely likely that the patient has an autoimmune "
+               "disease, 4 = both diseases are equally likely, 7 = extremely likely that the "
+               "patient has an infection)", False)], right=0.95)
 # Slider as displayed by Qualtrics: anchor labels spread evenly (over 2, 4, 6).
-x0, x1, ys = 0.1, 0.9, 0.2
+x0, x1, ys = 0.1, 0.9, 0.17
 xs = np.linspace(x0, x1, 7)
-ax.plot([x0, x1], [ys, ys], color=NEUTRAL, lw=4, solid_capstyle="round")
+ax.plot([x0, x1], [ys, ys], color=NEUTRAL, lw=2.5, solid_capstyle="round")
 for i, x in enumerate(xs):
-    ax.text(x, ys + 0.05, str(i + 1), ha="center", fontsize=9, color=MUTED)
+    ax.text(x, ys + 0.045, str(i + 1), ha="center", fontsize=6.5, color=MUTED)
 for x, label in zip(xs[[1, 3, 5]], ["extremely likely\nautoimmune disease",
                                     "both diseases are\nequally likely",
                                     "extremely likely\ninfection"]):
-    ax.text(x, ys + 0.1, label, ha="center", va="bottom", fontsize=8.5, color=MUTED)
+    ax.text(x, ys + 0.105, label, ha="center", va="bottom", fontsize=6, color=MUTED)
 ax.add_patch(FancyBboxPatch((xs[3] - 0.008, ys - 0.035), 0.016, 0.07,
-                            boxstyle="round,pad=0,rounding_size=0.006", fc="#cccccc", ec=MUTED))
-panel_label(ax, "b", x=-0.03, y=1.02)
-save(fig, "fig1_task.png", synthetic)
+                            boxstyle="round,pad=0,rounding_size=0.006", fc="#cccccc", ec=MUTED, lw=0.6))
+panel_label(ax, "b", x=-0.025, y=1.015)
+save(fig, "fig1_task", synthetic)
 
 # ---------------------------------------------------------------------------
 # Figure 2: model diagram
 # ---------------------------------------------------------------------------
-fig, ax = plt.subplots(figsize=(15.5, 6.2))
-ax.set_xlim(-0.1, 20.4)
-ax.set_ylim(0, 8.4)
+# Laid out in inches at print size (axes data units = inches). Three rows: the
+# observed case on top, the three steps of a trial in the middle, and the
+# hidden disease at the bottom, so every arrow is straight and none cross.
+FIG2_H = 3.3
+fig = plt.figure(figsize=(TEXT_W, FIG2_H))
+ax = fig.add_axes([0, 0, 1, 1])
+ax.set_xlim(0, TEXT_W)
+ax.set_ylim(0, FIG2_H)
 ax.axis("off")
-
+fig.canvas.draw()
 
 # Urgency and reversibility are highlighted wherever they enter the model.
-# (Violet vs. yellow: normal-vision ΔE 44, worst color-blind ΔE 32.)
 URG, REV = "#f8b4ad", "#fbdc8c"
+LINE = 0.175          # line spacing inside boxes (in)
+PAD = 0.08            # inner padding of boxes (in)
 
 
-def rich_line(ax, x, y, segments, fontsize=10, color=INK, ha="left", va="top"):
+def rich_line(ax, x, y, segments, fontsize=7, color=INK, ha="left", va="top", weight="normal"):
     """One line of text from (text, highlight) segments; a leading space in a
     segment's text means "put a space before it". Highlighted segments get a
-    tinted background."""
+    tinted background. Returns the x where the line ends."""
     renderer = ax.figure.canvas.get_renderer()
     to_data = ax.transData.inverted()
 
@@ -242,86 +272,105 @@ def rich_line(ax, x, y, segments, fontsize=10, color=INK, ha="left", va="top"):
         if txt.startswith(" "):
             cx += space
             txt = txt.lstrip()
-        t = ax.text(cx, y, txt, fontsize=fontsize, color=color, va=va, ha="left",
-                    bbox=dict(boxstyle="round,pad=0.12", fc=hl, ec="none") if hl else None)
+        t = ax.text(cx, y, txt, fontsize=fontsize, color=color, va=va, ha="left", fontweight=weight,
+                    bbox=dict(boxstyle="round,pad=0.1", fc=hl, ec="none") if hl else None)
         texts.append(t)
         cx += width(t)
-    if ha == "center":
-        for t in texts:
-            t.set_x(t.get_position()[0] - (cx - x) / 2)
+    shift = {"center": (cx - x) / 2, "right": cx - x}.get(ha, 0)
+    for t in texts:
+        t.set_x(t.get_position()[0] - shift)
+    return cx - shift
 
 
-def box(x, y, w, h, title, lines, fc="white", ec=INK, ls="-"):
-    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.15",
-                                fc=fc, ec=ec, lw=1.3, ls=ls))
-    ax.text(x + 0.2, y + h - 0.25, title, fontsize=11, fontweight="bold", color=INK, va="top")
-    for i, (txt, kw) in enumerate(lines):
-        segs = txt if isinstance(txt, list) else [(txt, None)]
-        rich_line(ax, x + 0.2, y + h - 0.85 - 0.48 * i, segs, fontsize=kw.get("size", 10),
-                  color=kw.get("color", INK))
+def frame(x, y, w, h, fc="white", ec=INK, ls="-"):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.06",
+                                fc=fc, ec=ec, lw=0.9, ls=ls))
     return dict(l=x, r=x + w, b=y, t=y + h, cx=x + w / 2, cy=y + h / 2)
 
 
-def arrow(p, q, label=None, rad=0.0, lpos=0.5, loff=(0, 0.18)):
-    ax.add_patch(FancyArrowPatch(p, q, arrowstyle="-|>", mutation_scale=14, color=INK, lw=1.2,
-                                 connectionstyle=f"arc3,rad={rad}", shrinkA=2, shrinkB=2))
+def box(x, y, w, h, title, lines):
+    """Box with a bold title and lines of (segments-or-text, style) below it."""
+    b = frame(x, y, w, h)
+    ax.text(x + PAD, y + h - PAD, title, fontsize=7.5, fontweight="bold", color=INK, va="top")
+    for i, (txt, kw) in enumerate(lines):
+        segs = txt if isinstance(txt, list) else [(txt, None)]
+        rich_line(ax, x + PAD, y + h - PAD - 0.25 - LINE * i, segs,
+                  fontsize=kw.get("size", 7), color=kw.get("color", INK))
+    return b
+
+
+def arrow(p, q, label=None, side="right", rad=0.0):
+    ax.add_patch(FancyArrowPatch(p, q, arrowstyle="-|>", mutation_scale=8, color=INK, lw=0.9,
+                                 connectionstyle=f"arc3,rad={rad}", shrinkA=1, shrinkB=1))
     if label:
-        mx = p[0] + lpos * (q[0] - p[0]) + loff[0]
-        my = p[1] + lpos * (q[1] - p[1]) + loff[1]
-        ax.text(mx, my, label, ha="center", va="bottom", fontsize=9, color=MUTED,
-                bbox=dict(fc="white", ec="none", pad=1))
+        mx, my = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
+        if p[1] == q[1]:   # horizontal: label above
+            rich_line(ax, mx, my + 0.04, label, fontsize=6.5, color=MUTED, ha="center", va="bottom")
+        else:              # vertical: label beside
+            dx = 0.05 if side == "right" else -0.05
+            if side == "right":
+                rich_line(ax, mx + dx, my, label, fontsize=6.5, color=MUTED, va="center")
+            else:
+                ax.text(mx + dx, my, "".join(t for t, _ in label), fontsize=6.5, color=MUTED,
+                        va="center", ha="right")
 
 
-plain, small = {}, {"size": 9, "color": MUTED}
-TOP, H = 2.6, 4.1
-case = box(0.0, TOP, 3.4, H, "1  Case (observed)",
-           [("drug: steroids or control", plain),
-            ([("urgent $u$", URG), (": yes / no", None)], plain),
-            ([("reversible $r$", REV), (": yes / no", None)], plain)])
-decide = box(4.2, TOP, 5.0, H, "2  Decide whether to treat",
+plain, small = {}, {"size": 6.5, "color": MUTED}
+ROW_H = 0.32                        # height of the one-line top and bottom boxes
+MID_B, MID_H = 0.73, 1.8           # middle row
+GAP = 0.33
+cols = [(0.02, 2.2), (2.22 + GAP, 2.0), (4.22 + 2 * GAP, TEXT_W - 0.02 - (4.22 + 2 * GAP))]
+
+decide = box(cols[0][0], MID_B, cols[0][1], MID_H, "2  Decide whether to treat",
              [(r"$U(a) = \mathrm{E}_{d\sim P(d)}[\,V(o)\mid a\,] + \beta\,\mathrm{IG}(a)$", plain),
               (r"$\mathrm{IG}(a) = H[P(d)] - \mathrm{E}_{o\mid a}\,H[P(d\mid a,o)]$", plain),
               (r"$P(a) = \mathrm{softmax}(\tau\,U(a)),\ \ \tau = 0.3$", plain),
               (r"$a \in$ {treat, no treat};  $\beta$, $V(o)$ fitted", small),
-              ([(rf"$V(o)$: improve {fmt_v('improve')},", None), (f" same {fmt_v('same')}", URG), (",", None),
-                (f" full recovery {fmt_v('full_recovery')}", REV), (",", None)], small),
-               ([(f"partial recovery {fmt_v('partial_recovery')}", REV), (",", None),
-                 (f" organ failure {fmt_v('organ_failure')}", URG)], small)])
-outcome = box(10.0, TOP, 5.4, H, "3  Observe outcome",
+              ([(rf"$V(o)$: improve {fmt_v('improve')},", None), (f" same {fmt_v('same')}", URG), (",", None)], small),
+              ([(f"full recovery {fmt_v('full_recovery')}", REV), (",", None),
+                (f" partial recovery {fmt_v('partial_recovery')}", REV), (",", None)], small),
+              ([(f"organ failure {fmt_v('organ_failure')}", URG)], small)])
+outcome = box(cols[1][0], MID_B, cols[1][1], MID_H, "3  Observe outcome",
               [([(r"$o \sim P(o \mid a, d, \mathrm{drug},$", None), (r" $u$", URG), (r"$,$", None),
                  (r" $r$", REV), (r"$)$", None)], plain),
                ("steroids: improve if autoimmune,", small),
-               ("     worsen if infection", small),
+               ("    worsen if infection", small),
                ("control drug: 50/50 improve / worsen", small),
                ([("worsen:", None), (" full recovery if reversible,", REV)], small),
-               ([("     ", None), (" else partial recovery", REV)], small),
-               ([("no treatment:", None), (" organ failure if urgent, else same", URG)], small)])
-diagnose = box(16.2, TOP, 4.2, H, "4  Diagnose",
+               ([("   ", None), (" else partial recovery", REV)], small),
+               ([("no treatment:", None), (" organ failure if urgent,", URG)], small),
+               ([("   ", None), (" else same", URG)], small)])
+diagnose = box(cols[2][0], MID_B, cols[2][1], MID_H, "4  Diagnose",
                [(r"$P(d\mid a,o) \propto P(o\mid a,d)\,P(d)$", plain),
                 ("exact: enumerate both diseases", small),
                 (r"rating $= 1 + 6\,P(\mathrm{inf.}\mid a,o)$", plain),
                 ("(1 = autoimmune … 7 = infection)", small)])
-prior = box(6.0, 0.2, 7.0, 1.45, "Disease $d$ (hidden)",
-            [(r"$P(d)$:  autoimmune 0.5,  infection 0.5", plain)],
-            fc=CARD, ec=MUTED, ls="--")
 
-arrow((case["r"], case["cy"]), (decide["l"], decide["cy"]))
-arrow((decide["r"], decide["cy"]), (outcome["l"], outcome["cy"]), "a", loff=(0, 0.1))
-arrow((outcome["r"], outcome["cy"]), (diagnose["l"], diagnose["cy"]), "o", loff=(0, 0.1))
-arrow((case["cx"], case["t"]), (outcome["cx"], outcome["t"]), rad=-0.22)
-mid_x = (case["cx"] + outcome["cx"]) / 2
-rich_line(ax, mid_x, 8.15, [("drug,", None), (" u", URG), (",", None), (" r", REV),
-                            (" (case determines outcomes)", None)],
-          fontsize=9, color=MUTED, ha="center", va="center")
-arrow((prior["l"] + 1.0, prior["t"]), (decide["cx"], decide["b"]), "belief P(d)",
-      lpos=0.5, loff=(-0.9, -0.15))
-arrow((prior["r"] - 1.0, prior["t"]), (outcome["cx"], outcome["b"]), "true d",
-      lpos=0.5, loff=(0.6, -0.15))
-arrow((prior["r"], prior["cy"]), (diagnose["cx"], diagnose["b"]), "prior P(d)", rad=0.25,
-      lpos=0.6, loff=(0.5, -0.5))
-rich_line(ax, 0.0, 0.5, [("highlighted:", None), (" urgency", URG), (" reversibility", REV)],
-          fontsize=9, color=MUTED, va="center")
-save(fig, "fig2_model.png", synthetic)
+# Top: the observed case, one line.
+top_b = MID_B + MID_H + GAP + 0.05
+case = frame(cols[0][0], top_b, 5.3, ROW_H)
+yc = case["cy"]
+xe = rich_line(ax, case["l"] + PAD, yc, [("1  Case (observed)", None)], fontsize=7.5, va="center", weight="bold")
+rich_line(ax, xe + 0.15, yc, [("drug: steroids or control", None), ("  ·  ", None),
+                              ("urgent $u$", URG), (": yes / no", None), ("  ·  ", None),
+                              ("reversible $r$", REV), (": yes / no", None)], va="center")
+# Key for the highlights, top right.
+rich_line(ax, TEXT_W - 0.05, yc, [("highlighted:", None), (" urgency", URG), (" reversibility", REV)],
+          fontsize=6.5, color=MUTED, va="center", ha="right")
+# Bottom: the hidden disease, one line.
+prior = frame(cols[0][0], 0.02, TEXT_W - 0.04, ROW_H, fc=CARD, ec=MUTED, ls="--")
+xe = rich_line(ax, prior["l"] + PAD, prior["cy"], [("Disease $d$ (hidden)", None)], fontsize=7.5,
+               va="center", weight="bold")
+rich_line(ax, xe + 0.15, prior["cy"], [(r"$P(d)$:  autoimmune 0.5,  infection 0.5", None)], va="center")
+
+arrow((decide["cx"], case["b"]), (decide["cx"], decide["t"]))
+arrow((outcome["cx"], case["b"]), (outcome["cx"], outcome["t"]),
+      [("drug,", None), (" $u$", URG), (",", None), (" $r$", REV), (" (determine outcomes)", None)])
+arrow((decide["r"], decide["cy"]), (outcome["l"], outcome["cy"]), [("$a$", None)])
+arrow((outcome["r"], outcome["cy"]), (diagnose["l"], diagnose["cy"]), [("$o$", None)])
+for b, lab in [(decide, "belief $P(d)$"), (outcome, "true $d$"), (diagnose, "prior $P(d)$")]:
+    arrow((b["cx"], prior["t"]), (b["cx"], b["b"]), [(lab, None)])
+save(fig, "fig2_model", synthetic)
 
 # ---------------------------------------------------------------------------
 # Figure 3: human results
@@ -330,25 +379,23 @@ def stars(p):
     return "***" if p < 0.001 else "**" if p < 0.01 else "*" if p < 0.05 else "ns"
 
 
-def sig_bracket(ax, x0, x1, y, p, fontsize=9):
+def sig_bracket(ax, x0, x1, y, p, fontsize=7):
     """Horizontal bar from x0 to x1 at height y with the significance mark just above it."""
-    ax.plot([x0, x1], [y, y], color=INK, lw=0.9, solid_capstyle="butt", zorder=3)
+    ax.plot([x0, x1], [y, y], color=INK, lw=0.7, solid_capstyle="butt", zorder=3)
     ax.text((x0 + x1) / 2, y + 0.005, stars(p), ha="center", va="bottom", fontsize=fontsize,
             color=INK, zorder=4)
 
 
-fig = plt.figure(figsize=(17, 5.4), layout="constrained")
-axes = fig.subplots(1, 3, width_ratios=[1.15, 1.5, 1])
+ERR = dict(ecolor=INK, elinewidth=0.7, capsize=2, capthick=0.7)
 
 # (a) p(treat) per scenario: steroids vs. control side by side in each condition
-ax = axes[0]
+fig, ax = plt.subplots(figsize=(COL_W, 2.3), layout="constrained")
 x = np.arange(len(CONDS))
 w = 0.38
 for dx, drug, color in [(-w / 2 - 0.01, "steroids", STEROIDS), (w / 2 + 0.01, "control", CONTROL)]:
     d = per_case[per_case.drug == drug].set_index(["urgent", "reversible"]).loc[CONDS]
     ax.bar(x + dx, d.rate, w, color=color, label=drug)
-    ax.errorbar(x + dx, d.rate, yerr=[d.rate - d.lo, d.hi - d.rate], fmt="none",
-                ecolor=INK, elinewidth=1, capsize=3)
+    ax.errorbar(x + dx, d.rate, yerr=[d.rate - d.lo, d.hi - d.rate], fmt="none", **ERR)
 # Paired test per condition: exact McNemar on participants who chose
 # differently for the steroid and control case.
 wide = data.pivot_table(index="participant", columns=["urgent", "reversible", "drug"],
@@ -364,51 +411,57 @@ for xi, (u, r_), label in zip(x, CONDS, COND_LABELS):
                              test="McNemar exact", p_value=p))
     sig_bracket(ax, xi - w - 0.01, xi + w + 0.01, 1.07, p)
 ax.set_xticks(x, COND_LABELS)
-ax.set_ylim(0, 1.15)
+ax.set_ylim(0, 1.17)
 ax.set_yticks(np.linspace(0, 1, 6))
 ax.set_ylabel("p(treat)")
-ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.16), fontsize=9, ncol=2)
-panel_label(ax, "a", x=-0.14)
+ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2,
+          handlelength=1.2, columnspacing=1.5)
+fig_label(fig, "a")
+save(fig, "fig3a_choices", synthetic)
 
-# (b) diagnosis ratings, grouped by the outcome participants saw
+# (b) diagnosis ratings, grouped by the outcome participants saw. Horizontal so
+# the group labels fit a single column.
 DIAG_GROUPS = [  # (label, selector, color)
-    ("steroids\n→ improved", (data.drug == "steroids") & (data.treat == 1) & (data.outcome_seen == "improve"), STEROIDS),
-    ("steroids\n→ worsened", (data.drug == "steroids") & (data.treat == 1) & (data.outcome_seen != "improve"), STEROIDS),
-    ("control\n→ improved", (data.drug == "control") & (data.treat == 1) & (data.outcome_seen == "improve"), CONTROL),
-    ("control\n→ worsened", (data.drug == "control") & (data.treat == 1) & (data.outcome_seen != "improve"), CONTROL),
-    ("no treatment\n→ organ fail.", (data.treat == 0) & (data.outcome_seen == "organ_failure"), NEUTRAL),
-    ("no treatment\n→ same", (data.treat == 0) & (data.outcome_seen == "same"), NEUTRAL),
+    ("steroids → improved", (data.drug == "steroids") & (data.treat == 1) & (data.outcome_seen == "improve"), STEROIDS),
+    ("steroids → worsened", (data.drug == "steroids") & (data.treat == 1) & (data.outcome_seen != "improve"), STEROIDS),
+    ("control → improved", (data.drug == "control") & (data.treat == 1) & (data.outcome_seen == "improve"), CONTROL),
+    ("control → worsened", (data.drug == "control") & (data.treat == 1) & (data.outcome_seen != "improve"), CONTROL),
+    ("no treatment → organ failure", (data.treat == 0) & (data.outcome_seen == "organ_failure"), NEUTRAL),
+    ("no treatment → same", (data.treat == 0) & (data.outcome_seen == "same"), NEUTRAL),
 ]
-ax = axes[1]
+fig, ax = plt.subplots(figsize=(COL_W, 2.9), layout="constrained")
 labels = []
 for i, (label, sel, color) in enumerate(DIAG_GROUPS):
     d = data[sel]
-    labels.append(f"{label}\nn = {len(d)}")
+    labels.append(f"{label}\n(n = {len(d)})")
     if d.empty:
         continue
-    jitter = rng.uniform(-0.18, 0.18, len(d))
-    ax.scatter(i + jitter, d.diagnosis + rng.uniform(-0.12, 0.12, len(d)), s=14,
+    jitter = rng.uniform(-0.17, 0.17, len(d))
+    ax.scatter(d.diagnosis + rng.uniform(-0.12, 0.12, len(d)), i + jitter, s=5,
                color=color, alpha=0.55, lw=0, zorder=2,
                label="participant ratings" if i == 0 else None)
     lo, hi = boot_ci(d.diagnosis) if len(d) > 1 else (d.diagnosis.mean(),) * 2
-    ax.errorbar(i + 0.32, d.diagnosis.mean(), yerr=[[d.diagnosis.mean() - lo], [hi - d.diagnosis.mean()]],
-                fmt="o", color=INK, ms=5, capsize=3, elinewidth=1, zorder=3,
+    ax.errorbar(d.diagnosis.mean(), i + 0.3, xerr=[[d.diagnosis.mean() - lo], [hi - d.diagnosis.mean()]],
+                fmt="o", color=INK, ms=3, zorder=3, elinewidth=0.7, capsize=2, capthick=0.7,
                 label="mean ± 95% CI" if i == 0 else None)
-    ax.plot([i - 0.28, i + 0.28], [d.model_rating.mean()] * 2, color=MODEL, lw=2.5, zorder=4,
+    ax.plot([d.model_rating.mean()] * 2, [i - 0.27, i + 0.27], color=MODEL, lw=1.8, zorder=4,
             label="Bayesian observer" if i == 0 else None)
-ax.set_xticks(range(len(DIAG_GROUPS)), labels, fontsize=8.5)
-ax.set_ylim(0.5, 7.5)
-ax.set_yticks(range(1, 8), ["1  autoimmune", "2", "3", "4  equally likely", "5", "6", "7  infection"])
-ax.set_ylabel("diagnosis rating")
-ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3, fontsize=9)
-panel_label(ax, "b", x=-0.2)
+ax.set_yticks(range(len(DIAG_GROUPS)), labels, fontsize=6.5)
+ax.invert_yaxis()
+ax.set_xlim(0.5, 7.5)
+ax.set_xticks(range(1, 8), ["1\nautoimmune", "2", "3", "4\nequally likely", "5", "6", "7\ninfection"])
+ax.set_xlabel("diagnosis rating")
+fig.legend(*ax.get_legend_handles_labels(), frameon=False, loc="outside lower center", ncol=2,
+           handlelength=1.2, columnspacing=1.2, handletextpad=0.4)
+fig_label(fig, "b")
+save(fig, "fig3b_diagnosis", synthetic)
 
 # (c) main effects: p(treat) by each factor, per-participant marginal rates
 FACTORS = [("urgency", "urgent", ["nonurgent", "urgent"]),
            ("reversibility", "reversible", ["irreversible", "reversible"]),
            ("drug", "is_steroids", ["control", "steroids"])]
 data["is_steroids"] = data.drug == "steroids"
-ax = axes[2]
+fig, ax = plt.subplots(figsize=(COL_W, 2.4), layout="constrained")
 stat_rows = []
 for g, (name, col, levels) in enumerate(FACTORS):
     rates = data.groupby(["participant", col]).treat.mean().unstack().reindex(columns=[False, True])
@@ -419,22 +472,23 @@ for g, (name, col, levels) in enumerate(FACTORS):
                           mean_diff=diff.mean(), n_participants=len(diff),
                           test="Wilcoxon signed-rank", p_value=p))
     colors = [CONTROL, STEROIDS] if name == "drug" else [NEUTRAL, NEUTRAL]
-    for k, (lvl, level_name) in enumerate([(False, levels[0]), (True, levels[1])]):
+    for k, lvl in enumerate([False, True]):
         xi = g * 2.6 + k
         m = rates[lvl].mean()
         lo, hi = boot_ci(rates[lvl])
         ax.bar(xi, m, 0.85, color=colors[k])
-        ax.errorbar(xi, m, yerr=[[m - lo], [hi - m]], fmt="none", ecolor=INK, elinewidth=1, capsize=3)
+        ax.errorbar(xi, m, yerr=[[m - lo], [hi - m]], fmt="none", **ERR)
     sig_bracket(ax, g * 2.6 - 0.42, g * 2.6 + 1.42, 1.04, p)
-    ax.text(g * 2.6 + 0.5, 1.12, f"Δ = {diff.mean():+.2f}\n" + ("p < 0.001" if p < 0.001 else f"p = {p:.3f}"),
-            ha="center", va="bottom", fontsize=8.5, color=INK)
+    ax.text(g * 2.6 + 0.5, 1.13, f"Δ = {diff.mean():+.2f}\n" + ("p < 0.001" if p < 0.001 else f"p = {p:.3f}"),
+            ha="center", va="bottom", fontsize=6.5, color=INK)
 ax.set_xticks([g * 2.6 + k for g in range(3) for k in range(2)],
-              [lvl for _, _, levels in FACTORS for lvl in levels], fontsize=8.5, rotation=30, ha="right")
-ax.set_ylim(0, 1.28)
+              [lvl for _, _, levels in FACTORS for lvl in levels], rotation=30, ha="right",
+              rotation_mode="anchor")
+ax.set_ylim(0, 1.32)
 ax.set_yticks(np.linspace(0, 1, 6))
 ax.set_ylabel("p(treat)")
-panel_label(ax, "c", x=-0.16)
-save(fig, "fig3_human.png", synthetic)
+fig_label(fig, "c")
+save(fig, "fig3c_effects", synthetic)
 # Urgency × reversibility: the reversibility effect within urgent and within
 # non-urgent cases (per participant, averaged over drug), and their difference.
 cell = data.groupby(["participant", "urgent", "reversible"]).treat.mean().unstack(["urgent", "reversible"])
@@ -456,31 +510,30 @@ pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows).to_csv(RESULTS / "huma
 # ---------------------------------------------------------------------------
 # Figure 4: model vs. humans
 # ---------------------------------------------------------------------------
-fig = plt.figure(figsize=(11.5, 5.0), layout="constrained")
-left, right = fig.subfigures(1, 2, width_ratios=[1, 1.25])
-
 # (a) human vs. model p(treat) at the fitted β
-ax = left.subplots()
+fig, ax = plt.subplots(figsize=(COL_W, 3.15), layout="constrained")
 m = main.merge(per_case[["case", "rate", "lo", "hi"]], on="case")
 mh = hand.merge(per_case[["case", "rate"]], on="case").set_index("case").loc[m.case]
 for (_, r), ph in zip(m.iterrows(), mh.p_treat):
-    ax.plot([ph, r.p_treat], [r.rate, r.rate], color=NEUTRAL, lw=0.8, zorder=1)
-ax.scatter(mh.p_treat, mh.rate, marker="o", s=40, facecolor="white", edgecolor=NEUTRAL,
-           lw=1.2, label=f"hand-set values (β = {beta_hand:g})", zorder=1.5)
+    ax.plot([ph, r.p_treat], [r.rate, r.rate], color=NEUTRAL, lw=0.6, zorder=1)
+ax.scatter(mh.p_treat, mh.rate, marker="o", s=16, facecolor="white", edgecolor=NEUTRAL,
+           lw=0.8, label=f"hand-set values (β = {beta_hand:g})", zorder=1.5)
 for drug, marker, color in [("steroids", "o", STEROIDS), ("control", "s", CONTROL)]:
     d = m[m.drug == drug]
-    ax.scatter(d.p_treat, d.rate, marker=marker, s=60, color=color, edgecolor="white",
-               lw=1.5, label=drug, zorder=2)
+    ax.scatter(d.p_treat, d.rate, marker=marker, s=24, color=color, edgecolor="white",
+               lw=0.8, label=drug, zorder=2)
 identity_axes(ax, 0, 1.02)
+ax.lines[-1].set_linewidth(0.7)
 r_fit = np.corrcoef(m.p_treat, m.rate)[0, 1]
 r_hand = np.corrcoef(mh.p_treat, mh.rate)[0, 1]
-ax.text(0.97, 0.10, f"r = {r_fit:.2f}", transform=ax.transAxes, ha="right", fontsize=11, color=INK)
+ax.text(0.97, 0.11, f"r = {r_fit:.2f}", transform=ax.transAxes, ha="right", fontsize=8, color=INK)
 ax.text(0.97, 0.04, f"hand-set values: r = {r_hand:.2f}", transform=ax.transAxes, ha="right",
-        fontsize=8.5, color=MUTED)
+        fontsize=6.5, color=MUTED)
 ax.set_xlabel(f"model p(treat)  (fitted values, β = {beta_main:g})")
 ax.set_ylabel("human p(treat)")
-ax.legend(frameon=False, loc="upper left", fontsize=9)
-panel_label(ax, "a", x=-0.18)
+ax.legend(frameon=False, loc="upper left", handletextpad=0.3)
+fig_label(fig, "a")
+save(fig, "fig4a_fit", synthetic)
 
 # (b) agreement vs. β: correlation across the 8 scenarios, and log-likelihood
 y = data.treat.to_numpy()
@@ -494,25 +547,25 @@ def sweep_curve(model):
     return pd.DataFrame(rows)
 curve, curve_hand = sweep_curve(MAIN), sweep_curve(HAND)
 best = curve.loc[curve.loglik.idxmax()]
-ax_r, ax_ll = right.subplots(2, 1, sharex=True)
+fig, (ax_r, ax_ll) = plt.subplots(2, 1, sharex=True, figsize=(COL_W, 3.15), layout="constrained")
 for a_, col, ylabel in [(ax_r, "r", "r (human, model)\nacross 8 scenarios"),
                         (ax_ll, "loglik", "log-likelihood\nof choices")]:
-    a_.axvspan(curve.beta.min(), 0, color="#efefef", zorder=0)
-    a_.plot(curve_hand.beta, curve_hand[col], color=NEUTRAL, lw=1.5, label="hand-set values")
-    a_.plot(curve.beta, curve[col], color=MODEL, lw=2, label="fitted values")
-    a_.axvline(beta_main, color=INK, lw=1, ls="--")
+    a_.axvspan(curve.beta.min(), 0, color="#efefef", zorder=0, lw=0)
+    a_.plot(curve_hand.beta, curve_hand[col], color=NEUTRAL, lw=1.0, label="hand-set values")
+    a_.plot(curve.beta, curve[col], color=MODEL, lw=1.5, label="fitted values")
+    a_.axvline(beta_main, color=INK, lw=0.7, ls="--")
     a_.set_ylabel(ylabel)
-ax_r.text(curve.beta.min() + 0.6, ax_r.get_ylim()[0] + 0.01, "β < 0:\naverse to treat-as-test action",
-          fontsize=8.5, color=MUTED, va="bottom")
-ax_ll.plot(best.beta, best.loglik, "o", color=INK, ms=6)
+ax_r.text(curve.beta.min() + 0.8, ax_r.get_ylim()[0] + 0.01, "β < 0:\naverse to treat-as-test action",
+          fontsize=6.5, color=MUTED, va="bottom")
+ax_ll.plot(best.beta, best.loglik, "o", color=INK, ms=3.5)
 lo, hi = ax_ll.get_ylim()
 ax_ll.annotate(f"fitted β = {beta_main:g}", (best.beta, best.loglik),
-               xytext=(best.beta + 2, lo + 0.3 * (hi - lo)), fontsize=8.5, color=INK,
-               arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
-ax_r.legend(frameon=False, loc="upper right", fontsize=8.5)
+               xytext=(best.beta + 2.5, lo + 0.3 * (hi - lo)), fontsize=6.5, color=INK,
+               arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6))
+ax_r.legend(frameon=False, loc="upper right", handlelength=1.5)
 ax_ll.set_xlabel("β (weight on information gain)")
-panel_label(ax_r, "b", x=-0.2, y=1.08)
-save(fig, "fig4_model_vs_human.png", synthetic)
+fig_label(fig, "b")
+save(fig, "fig4b_beta", synthetic)
 
 # ---------------------------------------------------------------------------
 # Tables
