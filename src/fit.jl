@@ -10,12 +10,11 @@ using CSV, DataFrames
 
 const ROOT = dirname(@__DIR__)
 
-# TODO: check these against the actual output of src/reshape_long.py.
-# The long-format file has one row per participant × case.
+# Long-format data written by src/reshape_long.py: one row per participant × case.
 const DATA_FILE = joinpath(ROOT, "data", "processed", "long.csv")
-const COL = (participant = :participant_id,   # participant identifier
-             case        = :case_id,          # 1–8, matches data/cases.csv `id`
-             treat       = :treat)            # 1 = treated, 0 = did not treat
+const COL = (participant = :participant_id,   # anonymous participant id (P01, P02, …)
+             case        = :case,             # 1–8, matches data/cases.csv `id`
+             treat       = :treated)          # true = treated, false = did not treat
 
 const BETA_GRID = 0:0.25:30
 

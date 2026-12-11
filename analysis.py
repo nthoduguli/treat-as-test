@@ -17,11 +17,10 @@ ROOT = Path(__file__).parent
 RESULTS = ROOT / "results"
 FIGS = RESULTS / "figures"
 
-# TODO: check these against the actual output of src/reshape_long.py
-# (same names as in src/fit.jl).
+# Long-format data written by src/reshape_long.py (same file as src/fit.jl).
 DATA_FILE = ROOT / "data" / "processed" / "long.csv"
-COL = dict(participant="participant_id", case="case_id", treat="treat",
-           diagnosis="diagnosis", confidence="confidence")
+COL = dict(participant="participant_id", case="case", treat="treated",
+           diagnosis="diag_slider", confidence="confidence")
 
 HUMAN, MODEL = "#257de0", "#f47230"   # blue = people, orange = model
 INK, MUTED = "#191919", "#666666"
@@ -50,7 +49,9 @@ def identity_axes(ax, lo, hi):
 # Load
 # ---------------------------------------------------------------------------
 data_file = Path(sys.argv[1]) if len(sys.argv) > 1 else DATA_FILE
-data = pd.read_csv(data_file).rename(columns={v: k for k, v in COL.items()})
+data = (pd.read_csv(data_file)[list(COL.values())]
+        .rename(columns={v: k for k, v in COL.items()}))
+data["treat"] = data.treat.astype(int)
 synthetic = "SYNTHETIC" in data_file.name or bool(data.get("synthetic", pd.Series([False])).any())
 cases = pd.read_csv(ROOT / "data" / "cases.csv").rename(columns={"id": "case"})
 preds = pd.read_csv(RESULTS / "predictions.csv").rename(columns={"case_id": "case"})
@@ -113,8 +114,12 @@ x = np.arange(len(conds))
 w = 0.36
 fig, ax = plt.subplots(figsize=(6.5, 3.8), layout="constrained")
 ax.bar(x - w / 2 - 0.01, human_diff, w, color=HUMAN, label="humans")
-ax.bar(x + w / 2 + 0.01, model_diff, w, color=MODEL, label="full model")
+ax.bar(x + w / 2 + 0.01, model_diff, w, color=MODEL,
+       label=f"full model (β = {full.beta.iloc[0]:g})")
 ax.axhline(0, color=MUTED, lw=1)
+if np.allclose(model_diff, 0):  # zero-height bars are invisible; say so
+    ax.set_title("full model predicts no steroid − control difference at this β",
+                 color=MUTED, fontsize=9)
 ax.set_xticks(x, labels)
 ax.set_ylabel("treat rate: steroids − control")
 ax.legend(frameon=False)
@@ -153,8 +158,8 @@ pooled_beta = fits[(fits.model == "full") & (fits.level == "pooled")].beta.iloc[
 fig, ax = plt.subplots(figsize=(6, 3.6), layout="constrained")
 ax.hist(pp.beta, bins=np.arange(0, 31, 1.5), color=HUMAN, edgecolor="white", lw=2)
 ax.axvline(pooled_beta, color=MODEL, lw=2)
-ax.annotate(f"pooled β = {pooled_beta:g}", (pooled_beta, ax.get_ylim()[1] * 0.92),
-            xytext=(6, 0), textcoords="offset points", color=INK, fontsize=9)
+ax.text(0.98, 0.95, f"orange line: pooled β = {pooled_beta:g}", transform=ax.transAxes,
+        ha="right", va="top", color=INK, fontsize=9)
 ax.set_xlabel("fitted β (grid 0–30; values at 0 or 30 are at the grid edge)")
 ax.set_ylabel("participants")
 save(fig, "4_participant_beta.png", synthetic)

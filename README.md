@@ -16,18 +16,16 @@ README.md
 Project.toml / Manifest.toml   # Julia deps (Gen, CSV, DataFrames, LogExpFunctions)
 requirements.txt               # Python deps
 survey/
-  treat_as_test.qsf            # TODO: not yet added (source: treat_as_test_survey_v3_diagrams_dynamic.qsf)
+  treat_as_test.qsf            # Qualtrics survey (import via Create project -> From file)
   diagrams/                    # diagram_practice.png, diagram_steroids.png, diagram_drug.png
-  SETUP.md                     # TODO: not yet added (Qualtrics setup notes)
 data/
-  cases.csv                    # the 8 scenarios, in the format model.jl expects
-  case_conditions.csv          # TODO: not yet added (original condition table, for reference)
-  raw/                         # Qualtrics export goes here (gitignored)
-  processed/                   # de-identified long-format data
+  cases.csv                    # the 8 scenarios: drug, urgency, reversibility, outcome if treated / not
+  raw/                         # Qualtrics CSV export goes here (gitignored)
+  processed/long.csv           # de-identified long format: one row per participant × case
 src/
   model.jl                     # model definitions + ablation configs (+ sanity checks)
   fit.jl                       # fits β per model variant, writes results/
-  reshape_long.py              # TODO: not yet added (raw Qualtrics export -> data/processed/)
+  reshape_long.py              # raw Qualtrics export -> data/processed/long.csv
 analysis.py                    # stats and figures from results/ + data/processed/
 results/
   predictions.csv              # per model × case: p(treat), predicted ratings and confidence
@@ -43,15 +41,15 @@ julia --project -e 'using Pkg; Pkg.instantiate()'
 pip install -r requirements.txt
 
 julia --project src/model.jl     # optional: runs the sanity checks
-python src/reshape_long.py       # raw Qualtrics export -> data/processed/
+python src/reshape_long.py       # newest CSV in data/raw/ -> data/processed/long.csv
 julia --project src/fit.jl
 python analysis.py
 ```
 
-`fit.jl` and `analysis.py` read `data/processed/long.csv` by default. You can also pass a path as the first argument. The expected column names (`participant_id`, `case_id`, `treat`, `diagnosis`, `confidence`) are set in one place at the top of each script.
+`reshape_long.py` keeps only finished responses and drops survey-preview (test) responses. It replaces the Qualtrics `ResponseId` with anonymous IDs (`P01`, `P02`, …) and adds each case's conditions and the outcome the participant saw (`outcome_seen`). If the export includes the randomized viewing order ("Export randomized viewing order" in Qualtrics), it also records each case's position.
 
-> **TODO:** Check `DATA_FILE` and `COL` at the top of `src/fit.jl` and `analysis.py` against the actual output of `reshape_long.py`. That script was not available when this repo was set up.
+`fit.jl` and `analysis.py` read `data/processed/long.csv` by default. You can also pass a path as the first argument. The columns they use (`participant_id`, `case`, `treated`, `diag_slider`, `confidence`) are named in one place at the top of each script.
 
 ## Data privacy
 
-The raw Qualtrics data are **not committed** because they contain IP addresses and location. Put the export in `data/raw/` (gitignored). Only the de-identified long-format data in `data/processed/` belong in the repo.
+The raw Qualtrics data are **not committed**. Qualtrics exports can contain IP addresses and location (this survey was set to anonymize responses), and they always include response IDs, timestamps, and free-text feedback. Put the export in `data/raw/`, which is gitignored. Only the de-identified long-format data in `data/processed/` are committed.
