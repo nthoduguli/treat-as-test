@@ -126,26 +126,42 @@ ax.legend(frameon=False)
 save(fig, "2_steroid_minus_control.png", synthetic)
 
 # ---------------------------------------------------------------------------
-# 3. Observed vs. predicted diagnosis rating (and confidence)
-#    Each point is one case × choice; the model's prediction depends on which
-#    outcome the participant saw (treated -> outcome_T, not treated -> outcome_N).
+# 3. Observed vs. predicted diagnosis rating and confidence
+#    The model's prediction depends on which outcome the participant saw
+#    (treated -> outcome_T, not treated -> outcome_N).
+#    Diagnosis: the slider is anchored to probabilities, so rating_T/N are used as is.
+#    Confidence: the slider has no probability anchors, so the model's certainty
+#    (0 = 50/50 … 1 = certain) is mapped onto 1–7 by a linear link
+#    confidence ≈ a + b · certainty, fitted by least squares on individual responses.
 # ---------------------------------------------------------------------------
+resp = data.merge(full[["case", "rating_T", "rating_N", "cert_T", "cert_N"]], on="case")
+resp["certainty"] = np.where(resp.treat == 1, resp.cert_T, resp.cert_N)
+b, a = np.polyfit(resp.certainty, resp.confidence, 1)
+r_conf = np.corrcoef(resp.certainty, resp.confidence)[0, 1]
+print(f"\nConfidence link (full model): confidence = {a:.2f} + {b:.2f} · certainty   "
+      f"(r = {r_conf:.2f}, n = {len(resp)})")
+pd.DataFrame([dict(model="full", a=a, b=b, r=r_conf, n=len(resp))]).to_csv(
+    RESULTS / "confidence_link.csv", index=False)
+
 obs_rt = (data.groupby(["case", "treat"])[["diagnosis", "confidence"]].mean()
           .reset_index().merge(full, on="case"))
 treated = obs_rt.treat == 1
 obs_rt["pred_diagnosis"] = np.where(treated, obs_rt.rating_T, obs_rt.rating_N)
-obs_rt["pred_confidence"] = np.where(treated, obs_rt.conf_T, obs_rt.conf_N)
+obs_rt["pred_confidence"] = a + b * np.where(treated, obs_rt.cert_T, obs_rt.cert_N)
 
-fig, axes = plt.subplots(1, 2, figsize=(8, 4.2), layout="constrained")
-for ax, what, ylabel in [(axes[0], "diagnosis", "1 = autoimmune … 7 = infection"),
-                         (axes[1], "confidence", "1 = unsure … 7 = certain")]:
+fig, axes = plt.subplots(1, 2, figsize=(8, 4.4), layout="constrained")
+panels = [(axes[0], "diagnosis", "diagnosis (1 = autoimmune … 7 = infection)",
+           "full model: 1 + 6 · P(infection)"),
+          (axes[1], "confidence", "confidence (1 = not at all … 7 = extremely)",
+           f"full model: {a:.2f} + {b:.2f} · certainty (fitted)")]
+for ax, what, title, xlabel in panels:
     for t, marker, fill, lab in [(1, "o", HUMAN, "treated"), (0, "s", "white", "not treated")]:
         d = obs_rt[obs_rt.treat == t]
         ax.scatter(d[f"pred_{what}"], d[what], marker=marker, s=50, facecolor=fill,
                    edgecolor=HUMAN, lw=1.5, label=lab, zorder=2)
     identity_axes(ax, 0.8, 7.2)
-    ax.set_title(f"{what} ({ylabel})", fontsize=10, color=INK)
-    ax.set_xlabel(f"full model {what}")
+    ax.set_title(title, fontsize=10, color=INK)
+    ax.set_xlabel(xlabel)
     ax.set_ylabel(f"observed mean {what}")
 axes[0].legend(frameon=False, loc="upper left", fontsize=8)
 save(fig, "3_diagnosis_and_confidence.png", synthetic)

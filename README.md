@@ -28,7 +28,8 @@ src/
   reshape_long.py              # raw Qualtrics export -> data/processed/long.csv
 analysis.py                    # stats and figures from results/ + data/processed/
 results/
-  predictions.csv              # per model × case: p(treat), predicted ratings and confidence
+  predictions.csv              # per model × case: p(treat), diagnosis rating, certainty (0–1)
+  confidence_link.csv          # fitted map from model certainty onto the 1–7 confidence slider
   fitted_beta.csv              # pooled and per-participant β, log-likelihood, AIC, BIC
   model_comparison.csv
   figures/
