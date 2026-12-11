@@ -28,8 +28,9 @@ src/
   fitted_beta.csv              # pooled and per-participant β (grid −30…30), log-likelihood, AIC, BIC
   predictions.csv              # per model × case at the fitted β: p(treat), predicted diagnosis rating (1–7)
   beta_sweep.csv               # per model × case: p(treat) at every β on the grid
+  fitted_values.csv            # outcome values fitted jointly with β (model "fitted_values") vs. hand-set
   model_comparison.csv         # AIC/BIC per model variant
-  human_stats.csv              # main effects of urgency, reversibility, drug on p(treat)
+  human_stats.csv              # effects on p(treat): main effects + steroid vs. control per condition
   figures/
     fig1_task.png              # task and setup (example case)
     fig2_model.png             # model diagram

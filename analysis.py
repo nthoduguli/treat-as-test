@@ -195,8 +195,6 @@ for x, label in zip(xs[[1, 3, 5]], ["extremely likely\nautoimmune disease",
     ax.text(x, ys + 0.1, label, ha="center", va="bottom", fontsize=8.5, color=MUTED)
 ax.add_patch(FancyBboxPatch((xs[3] - 0.008, ys - 0.035), 0.016, 0.07,
                             boxstyle="round,pad=0,rounding_size=0.006", fc="#cccccc", ec=MUTED))
-ax.text(0.5, 0.06, "slider starts at 4",
-        ha="center", fontsize=8.5, color=MUTED, style="italic")
 panel_label(ax, "b", x=-0.03, y=1.02)
 save(fig, "fig1_task.png", synthetic)
 
@@ -205,8 +203,43 @@ save(fig, "fig1_task.png", synthetic)
 # ---------------------------------------------------------------------------
 fig, ax = plt.subplots(figsize=(15.5, 6.2))
 ax.set_xlim(-0.1, 20.4)
-ax.set_ylim(0, 7.9)
+ax.set_ylim(0, 8.4)
 ax.axis("off")
+
+
+# Urgency and reversibility are highlighted wherever they enter the model.
+# (Violet vs. yellow: normal-vision ΔE 44, worst color-blind ΔE 32.)
+URG, REV = "#d6cdf8", "#fbdc8c"
+
+
+def rich_line(ax, x, y, segments, fontsize=10, color=INK, ha="left", va="top"):
+    """One line of text from (text, highlight) segments; a leading space in a
+    segment's text means "put a space before it". Highlighted segments get a
+    tinted background."""
+    renderer = ax.figure.canvas.get_renderer()
+    to_data = ax.transData.inverted()
+
+    def width(t):
+        bb = t.get_window_extent(renderer)
+        return to_data.transform([bb.x1, bb.y0])[0] - to_data.transform([bb.x0, bb.y0])[0]
+
+    probe = ax.text(0, 0, "a a", fontsize=fontsize)
+    space = width(probe)
+    probe.set_text("aa")
+    space -= width(probe)
+    probe.remove()
+    texts, cx = [], x
+    for txt, hl in segments:
+        if txt.startswith(" "):
+            cx += space
+            txt = txt.lstrip()
+        t = ax.text(cx, y, txt, fontsize=fontsize, color=color, va=va, ha="left",
+                    bbox=dict(boxstyle="round,pad=0.12", fc=hl, ec="none") if hl else None)
+        texts.append(t)
+        cx += width(t)
+    if ha == "center":
+        for t in texts:
+            t.set_x(t.get_position()[0] - (cx - x) / 2)
 
 
 def box(x, y, w, h, title, lines, fc="white", ec=INK, ls="-"):
@@ -214,8 +247,9 @@ def box(x, y, w, h, title, lines, fc="white", ec=INK, ls="-"):
                                 fc=fc, ec=ec, lw=1.3, ls=ls))
     ax.text(x + 0.2, y + h - 0.25, title, fontsize=11, fontweight="bold", color=INK, va="top")
     for i, (txt, kw) in enumerate(lines):
-        ax.text(x + 0.2, y + h - 0.85 - 0.48 * i, txt, va="top", color=kw.get("color", INK),
-                fontsize=kw.get("size", 10))
+        segs = txt if isinstance(txt, list) else [(txt, None)]
+        rich_line(ax, x + 0.2, y + h - 0.85 - 0.48 * i, segs, fontsize=kw.get("size", 10),
+                  color=kw.get("color", INK))
     return dict(l=x, r=x + w, b=y, t=y + h, cx=x + w / 2, cy=y + h / 2)
 
 
@@ -232,23 +266,26 @@ def arrow(p, q, label=None, rad=0.0, lpos=0.5, loff=(0, 0.18)):
 plain, small = {}, {"size": 9, "color": MUTED}
 TOP, H = 2.6, 4.1
 case = box(0.0, TOP, 3.4, H, "1  Case (observed)",
-           [("drug: steroids or control", plain), ("urgent $u$: yes / no", plain),
-            ("reversible $r$: yes / no", plain)])
+           [("drug: steroids or control", plain),
+            ([("urgent $u$", URG), (": yes / no", None)], plain),
+            ([("reversible $r$", REV), (": yes / no", None)], plain)])
 decide = box(4.2, TOP, 5.0, H, "2  Decide whether to treat",
              [(r"$U(a) = \mathrm{E}_{d\sim P(d)}[\,V(o)\mid a\,] + \beta\,\mathrm{IG}(a)$", plain),
               (r"$\mathrm{IG}(a) = H[P(d)] - \mathrm{E}_{o\mid a}\,H[P(d\mid a,o)]$", plain),
               (r"$P(a) = \mathrm{softmax}(\tau\,U(a)),\ \ \tau = 0.3$", plain),
               (r"$a \in$ {treat, no treat};  $\beta$ fitted to choices", small),
-              (r"$V(o)$: improve +4, same 0, full recovery −3,", small),
-              ("partial recovery −12, organ failure −15", small)])
+              ([(r"$V(o)$: improve +4,", None), (" same 0", URG), (",", None),
+                (" full recovery −3", REV), (",", None)], small),
+               ([("partial recovery −12", REV), (",", None), (" organ failure −15", URG)], small)])
 outcome = box(10.0, TOP, 5.4, H, "3  Observe outcome",
-              [(r"$o \sim P(o \mid a, d, \mathrm{drug}, u, r)$", plain),
+              [([(r"$o \sim P(o \mid a, d, \mathrm{drug},$", None), (r" $u$", URG), (r"$,$", None),
+                 (r" $r$", REV), (r"$)$", None)], plain),
                ("steroids: improve if autoimmune,", small),
                ("     worsen if infection", small),
                ("control drug: 50/50 improve / worsen", small),
-               ("worsen: full recovery if reversible,", small),
-               ("     else partial recovery", small),
-               ("no treatment: organ failure if urgent, else same", small)])
+               ([("worsen:", None), (" full recovery if reversible,", REV)], small),
+               ([("     ", None), (" else partial recovery", REV)], small),
+               ([("no treatment:", None), (" organ failure if urgent, else same", URG)], small)])
 diagnose = box(16.2, TOP, 4.2, H, "4  Diagnose",
                [(r"$P(d\mid a,o) \propto P(o\mid a,d)\,P(d)$", plain),
                 ("exact: enumerate both diseases", small),
@@ -261,14 +298,19 @@ prior = box(6.0, 0.2, 7.0, 1.45, "Disease $d$ (hidden)",
 arrow((case["r"], case["cy"]), (decide["l"], decide["cy"]))
 arrow((decide["r"], decide["cy"]), (outcome["l"], outcome["cy"]), "a", loff=(0, 0.1))
 arrow((outcome["r"], outcome["cy"]), (diagnose["l"], diagnose["cy"]), "o", loff=(0, 0.1))
-arrow((case["cx"], case["t"]), (outcome["cx"], outcome["t"]), "drug, u, r (case determines outcomes)",
-      rad=-0.22, lpos=0.5, loff=(0, 1.0))
+arrow((case["cx"], case["t"]), (outcome["cx"], outcome["t"]), rad=-0.22)
+mid_x = (case["cx"] + outcome["cx"]) / 2
+rich_line(ax, mid_x, 8.15, [("drug,", None), (" u", URG), (",", None), (" r", REV),
+                            (" (case determines outcomes)", None)],
+          fontsize=9, color=MUTED, ha="center", va="center")
 arrow((prior["l"] + 1.0, prior["t"]), (decide["cx"], decide["b"]), "belief P(d)",
       lpos=0.5, loff=(-0.9, -0.15))
 arrow((prior["r"] - 1.0, prior["t"]), (outcome["cx"], outcome["b"]), "true d",
       lpos=0.5, loff=(0.6, -0.15))
 arrow((prior["r"], prior["cy"]), (diagnose["cx"], diagnose["b"]), "prior P(d)", rad=0.25,
       lpos=0.6, loff=(0.5, -0.5))
+rich_line(ax, 0.0, 0.5, [("highlighted:", None), (" urgency", URG), (" reversibility", REV)],
+          fontsize=9, color=MUTED, va="center")
 save(fig, "fig2_model.png", synthetic)
 
 # ---------------------------------------------------------------------------
@@ -288,12 +330,26 @@ for dx, drug, color in [(-w / 2 - 0.01, "steroids", STEROIDS), (w / 2 + 0.01, "c
                 ecolor=INK, elinewidth=1, capsize=3)
     for xi, (_, r) in zip(x + dx, d.iterrows()):
         ax.text(xi, r.hi + 0.02, f"case {r.case}", ha="center", fontsize=7.5, color=MUTED)
+# Paired test per condition: exact McNemar on participants who chose
+# differently for the steroid and control case.
+wide = data.pivot_table(index="participant", columns=["urgent", "reversible", "drug"],
+                        values="treat", aggfunc="first")
+mcnemar_rows = []
+for xi, (u, r_), label in zip(x, CONDS, COND_LABELS):
+    s_, c_ = wide[(u, r_, "steroids")].astype(bool), wide[(u, r_, "control")].astype(bool)
+    n_s, n_c = int((s_ & ~c_).sum()), int((~s_ & c_).sum())
+    p = stats.binomtest(n_s, n_s + n_c, 0.5).pvalue if n_s + n_c else 1.0
+    mcnemar_rows.append(dict(factor="drug | " + label.replace("\n", " "), level0="control",
+                             level1="steroids", p_treat_level0=c_.mean(), p_treat_level1=s_.mean(),
+                             mean_diff=s_.mean() - c_.mean(), n_participants=len(s_),
+                             test="McNemar exact", p_value=p))
+    ax.text(xi, 1.08, "p < 0.001" if p < 0.001 else f"p = {p:.2f}", ha="center",
+            fontsize=8.5, color=INK)
 ax.set_xticks(x, COND_LABELS)
-ax.set_ylim(0, 1.12)
+ax.set_ylim(0, 1.14)
 ax.set_yticks(np.linspace(0, 1, 6))
 ax.set_ylabel("p(treat)")
-ax.set_title("Treatment choices per scenario", fontsize=11, color=INK)
-ax.legend(frameon=False, loc="upper left", fontsize=9, ncol=2)
+ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.16), fontsize=9, ncol=2)
 panel_label(ax, "a", x=-0.14)
 
 # (b) diagnosis ratings, grouped by the outcome participants saw
@@ -326,7 +382,6 @@ ax.set_xticks(range(len(DIAG_GROUPS)), labels, fontsize=8.5)
 ax.set_ylim(0.5, 7.5)
 ax.set_yticks(range(1, 8), ["1  autoimmune", "2", "3", "4  equally likely", "5", "6", "7  infection"])
 ax.set_ylabel("diagnosis rating")
-ax.set_title("Diagnosis after each observed outcome", fontsize=11, color=INK)
 ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3, fontsize=9)
 panel_label(ax, "b", x=-0.2)
 
@@ -343,7 +398,8 @@ for g, (name, col, levels) in enumerate(FACTORS):
     p = stats.wilcoxon(diff).pvalue if (diff != 0).any() else 1.0
     stat_rows.append(dict(factor=name, level0=levels[0], level1=levels[1],
                           p_treat_level0=rates[False].mean(), p_treat_level1=rates[True].mean(),
-                          mean_diff=diff.mean(), n_participants=len(diff), wilcoxon_p=p))
+                          mean_diff=diff.mean(), n_participants=len(diff),
+                          test="Wilcoxon signed-rank", p_value=p))
     colors = [CONTROL, STEROIDS] if name == "drug" else [NEUTRAL, NEUTRAL]
     for k, (lvl, level_name) in enumerate([(False, levels[0]), (True, levels[1])]):
         xi = g * 2.6 + k
@@ -358,10 +414,9 @@ ax.set_xticks([g * 2.6 + k for g in range(3) for k in range(2)],
 ax.set_ylim(0, 1.15)
 ax.set_yticks(np.linspace(0, 1, 6))
 ax.set_ylabel("p(treat)")
-ax.set_title("Main effects (Wilcoxon over participants)", fontsize=11, color=INK)
 panel_label(ax, "c", x=-0.16)
 save(fig, "fig3_human.png", synthetic)
-pd.DataFrame(stat_rows).to_csv(RESULTS / "human_stats.csv", index=False)
+pd.DataFrame(stat_rows + mcnemar_rows).to_csv(RESULTS / "human_stats.csv", index=False)
 
 # ---------------------------------------------------------------------------
 # Figure 4: model vs. humans
@@ -418,8 +473,8 @@ save(fig, "fig4_model_vs_human.png", synthetic)
 # ---------------------------------------------------------------------------
 # Tables
 # ---------------------------------------------------------------------------
-print("\nHuman main effects (per-participant marginal p(treat), Wilcoxon signed-rank)")
-print(pd.DataFrame(stat_rows).round(3).to_string(index=False))
+print("\nHuman effects on p(treat)")
+print(pd.DataFrame(stat_rows + mcnemar_rows).round(3).to_string(index=False))
 
 table = (fits[fits.level == "pooled"][["model", "beta", "loglik", "n_obs", "aic", "bic"]]
          .sort_values("aic").reset_index(drop=True))

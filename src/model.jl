@@ -32,8 +32,6 @@ const OUTCOME_VALUE = Dict(
     :partial_recovery => -12.0,  # wrong treatment, irreversible -> lasting damage
     :organ_failure    => -15.0)  # urgent, not treated
 
-# Outcome values as a vector aligned with OUTCOMES (for dot products below).
-const VALUE_VEC = [OUTCOME_VALUE[o] for o in OUTCOMES]
 
 # ---------------------------------------------------------------------------
 # Model variants (ablations)
@@ -43,12 +41,14 @@ const VALUE_VEC = [OUTCOME_VALUE[o] for o in OUTCOMES]
 # `use_urgency=false`:       agent treats every case as nonurgent when valuing no-treat.
 # `use_reversibility=false`: agent treats every case as reversible when valuing a bad outcome.
 # `prior`:                   [P(autoimmune), P(infection)] used everywhere.
+# `values`:                  subjective value of each outcome (default: OUTCOME_VALUE).
 # The diagnosis always conditions on the outcome actually shown, so the
 # urgency/reversibility ablations affect only p(treat).
 Base.@kwdef struct ModelConfig
     use_urgency::Bool = true
     use_reversibility::Bool = true
     prior::Vector{Float64} = [0.5, 0.5]
+    values::Dict{Symbol, Float64} = OUTCOME_VALUE
 end
 
 const VARIANTS = Dict(
@@ -120,7 +120,7 @@ end
 # E[outcome value | action], averaged over the prior on the disease.
 # `urgent` / `reversible` here are the agent's *believed* features.
 expected_value(cfg, a, drug, urgent, reversible) =
-    sum(cfg.prior[i] * sum(outcome_probs(cfg, a, drug, urgent, reversible, d) .* VALUE_VEC)
+    sum(cfg.prior[i] * sum(outcome_probs(cfg, a, drug, urgent, reversible, d) .* [cfg.values[o] for o in OUTCOMES])
         for (i, d) in enumerate(DISEASES))
 
 # Expected reduction in entropy about the disease from taking action a:
