@@ -209,7 +209,7 @@ ax.axis("off")
 
 # Urgency and reversibility are highlighted wherever they enter the model.
 # (Violet vs. yellow: normal-vision ΔE 44, worst color-blind ΔE 32.)
-URG, REV = "#d6cdf8", "#fbdc8c"
+URG, REV = "#f8b4ad", "#fbdc8c"
 
 
 def rich_line(ax, x, y, segments, fontsize=10, color=INK, ha="left", va="top"):
@@ -439,7 +439,6 @@ r_fit = np.corrcoef(m.p_treat, m.rate)[0, 1]
 ax.text(0.97, 0.05, f"r = {r_fit:.2f}", transform=ax.transAxes, ha="right", fontsize=11, color=INK)
 ax.set_xlabel(f"model p(treat)  (full model, fitted β = {beta_full:g})")
 ax.set_ylabel("human p(treat)")
-ax.set_title("Human vs. model choices per scenario", fontsize=11, color=INK)
 ax.legend(frameon=False, loc="upper left", fontsize=9)
 panel_label(ax, "a", x=-0.18)
 
@@ -460,13 +459,14 @@ for a_, col, ylabel in [(ax_r, "r", "r (human, model)\nacross 8 scenarios"),
     a_.plot(curve.beta, curve[col], color=MODEL, lw=2)
     a_.axvline(beta_full, color=INK, lw=1, ls="--")
     a_.set_ylabel(ylabel)
-ax_r.text(curve.beta.min() + 0.6, ax_r.get_ylim()[1], "β < 0: information-averse",
+ax_r.text(curve.beta.min() + 0.6, ax_r.get_ylim()[1], "β < 0:\ndiagnostic drug penalized",
           fontsize=8.5, color=MUTED, va="top")
 ax_ll.plot(best.beta, best.loglik, "o", color=INK, ms=6)
+lo, hi = ax_ll.get_ylim()
 ax_ll.annotate(f"fitted β = {beta_full:g}\n(max likelihood)", (best.beta, best.loglik),
-               xytext=(8, -28), textcoords="offset points", fontsize=8.5, color=INK)
+               xytext=(best.beta + 2, lo + 0.3 * (hi - lo)), fontsize=8.5, color=INK,
+               arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
 ax_ll.set_xlabel("β (weight on information gain)")
-ax_r.set_title("Model–human agreement as a function of β", fontsize=11, color=INK)
 panel_label(ax_r, "b", x=-0.2, y=1.08)
 save(fig, "fig4_model_vs_human.png", synthetic)
 
