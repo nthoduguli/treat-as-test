@@ -12,6 +12,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 ROOT = Path(__file__).parent
 RESULTS = ROOT / "results"
@@ -126,45 +127,33 @@ ax.legend(frameon=False)
 save(fig, "2_steroid_minus_control.png", synthetic)
 
 # ---------------------------------------------------------------------------
-# 3. Observed vs. predicted diagnosis rating and confidence
+# 3. Observed vs. predicted diagnosis rating and diagnosis certainty
 #    The model's prediction depends on which outcome the participant saw
-#    (treated -> outcome_T, not treated -> outcome_N).
-#    Diagnosis: the slider is anchored to probabilities, so rating_T/N are used as is.
-#    Confidence: the slider has no probability anchors, so the model's certainty
-#    (0 = 50/50 … 1 = certain) is mapped onto 1–7 by a linear link
-#    confidence ≈ a + b · certainty, fitted by least squares on individual responses.
+#    (treated -> outcome_T, not treated -> outcome_N). Participants' certainty
+#    is read off their diagnosis rating: 1 + 2·|rating − 4| (1 = equally likely,
+#    7 = certain), the same formula the model applies to its posterior.
 # ---------------------------------------------------------------------------
-resp = data.merge(full[["case", "rating_T", "rating_N", "cert_T", "cert_N"]], on="case")
-resp["certainty"] = np.where(resp.treat == 1, resp.cert_T, resp.cert_N)
-b, a = np.polyfit(resp.certainty, resp.confidence, 1)
-r_conf = np.corrcoef(resp.certainty, resp.confidence)[0, 1]
-print(f"\nConfidence link (full model): confidence = {a:.2f} + {b:.2f} · certainty   "
-      f"(r = {r_conf:.2f}, n = {len(resp)})")
-pd.DataFrame([dict(model="full", a=a, b=b, r=r_conf, n=len(resp))]).to_csv(
-    RESULTS / "confidence_link.csv", index=False)
-
-obs_rt = (data.groupby(["case", "treat"])[["diagnosis", "confidence"]].mean()
+data["certainty"] = 1 + 2 * (data.diagnosis - 4).abs()
+obs_rt = (data.groupby(["case", "treat"])[["diagnosis", "certainty"]].mean()
           .reset_index().merge(full, on="case"))
 treated = obs_rt.treat == 1
 obs_rt["pred_diagnosis"] = np.where(treated, obs_rt.rating_T, obs_rt.rating_N)
-obs_rt["pred_confidence"] = a + b * np.where(treated, obs_rt.cert_T, obs_rt.cert_N)
+obs_rt["pred_certainty"] = np.where(treated, obs_rt.cert_T, obs_rt.cert_N)
 
 fig, axes = plt.subplots(1, 2, figsize=(8, 4.4), layout="constrained")
-panels = [(axes[0], "diagnosis", "diagnosis (1 = autoimmune … 7 = infection)",
-           "full model: 1 + 6 · P(infection)"),
-          (axes[1], "confidence", "confidence (1 = not at all … 7 = extremely)",
-           f"full model: {a:.2f} + {b:.2f} · certainty (fitted)")]
-for ax, what, title, xlabel in panels:
+panels = [(axes[0], "diagnosis", "diagnosis (1 = autoimmune … 7 = infection)"),
+          (axes[1], "certainty", "diagnosis certainty (1 = 50/50 … 7 = certain)")]
+for ax, what, title in panels:
     for t, marker, fill, lab in [(1, "o", HUMAN, "treated"), (0, "s", "white", "not treated")]:
         d = obs_rt[obs_rt.treat == t]
         ax.scatter(d[f"pred_{what}"], d[what], marker=marker, s=50, facecolor=fill,
                    edgecolor=HUMAN, lw=1.5, label=lab, zorder=2)
     identity_axes(ax, 0.8, 7.2)
     ax.set_title(title, fontsize=10, color=INK)
-    ax.set_xlabel(xlabel)
+    ax.set_xlabel(f"full model {what}")
     ax.set_ylabel(f"observed mean {what}")
 axes[0].legend(frameon=False, loc="upper left", fontsize=8)
-save(fig, "3_diagnosis_and_confidence.png", synthetic)
+save(fig, "3_diagnosis_and_certainty.png", synthetic)
 
 # ---------------------------------------------------------------------------
 # 4. Per-participant β (full model)
@@ -192,3 +181,24 @@ print("\nModel comparison (pooled fits; lower AIC/BIC is better)")
 if synthetic:
     print("*** SYNTHETIC DATA: pipeline test only ***")
 print(table.round(2).to_string(index=False))
+
+# ---------------------------------------------------------------------------
+# 6. Confidence check
+#    The confidence question has no analog in the model, so it is ignored
+#    unless it diverges significantly from the certainty implied by the
+#    diagnosis rating. Test: Wilcoxon signed-rank over participants' mean
+#    (confidence − diagnosis certainty), both on the 1–7 scale.
+# ---------------------------------------------------------------------------
+diff = (data.confidence - data.certainty).groupby(data.participant).mean()
+test = stats.wilcoxon(diff)
+rho = stats.spearmanr(data.confidence, data.certainty).statistic
+diverges = test.pvalue < 0.05
+pd.DataFrame([dict(mean_diff=diff.mean(), n_participants=len(diff),
+                   n_positive=int((diff > 0).sum()), wilcoxon_p=test.pvalue,
+                   spearman_rho=rho, diverges=diverges)]).to_csv(
+    RESULTS / "confidence_check.csv", index=False)
+print(f"\nConfidence vs. diagnosis certainty: mean difference {diff.mean():+.2f} "
+      f"({(diff > 0).sum()}/{len(diff)} participants > 0), Wilcoxon p = {test.pvalue:.4f}, "
+      f"Spearman rho = {rho:.2f}")
+print("-> confidence DIVERGES from diagnosis certainty; it cannot simply be ignored."
+      if diverges else "-> no significant divergence; confidence is ignored.")

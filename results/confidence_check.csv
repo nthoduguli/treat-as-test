@@ -1,0 +1,2 @@
+mean_diff,n_participants,n_positive,wilcoxon_p,spearman_rho,diverges
+1.6666666666666667,18,16,0.0005745839378258472,0.5443518688770704,True

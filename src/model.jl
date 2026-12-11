@@ -160,12 +160,12 @@ end
 # P(infection) maps onto it linearly.
 rating(post) = 1 + 6 * post[2]
 
-# Certainty about the disease, from 0 (50/50) to 1 (certain). The survey's
-# confidence slider only has "not confident at all" … "extremely confident"
-# anchors, so nothing pins down where a 50/50 belief falls on it (participants
-# who rated "equally likely" used the whole 1–7 range). The mapping from
-# certainty onto the 1–7 confidence scale is therefore fitted in analysis.py.
-certainty(post) = 1 - entropy(post) / log(2)
+# Diagnosis certainty: how far the posterior is from 50/50, scaled onto 1–7
+# (1 = equally likely … 7 = certain). Participants' diagnosis ratings are put
+# on the same scale in analysis.py: 1 + 2·|rating − 4|, i.e. the same formula
+# applied to P(infection) = (rating − 1)/6. The survey's separate confidence
+# question has no analog in the model and is not modeled.
+certainty(post) = 1 + 6 * abs(post[2] - post[1])
 
 # Model predictions for one case `c` (a NamedTuple with drug, urgent,
 # reversible, outcome_T, outcome_N). Diagnosis uses the TRUE case features and
