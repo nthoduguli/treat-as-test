@@ -42,7 +42,6 @@ results/
     fig2_model.png             # model diagram
     fig3_human.png             # human choices and diagnoses
     fig4_model_vs_human.png    # model vs. human p(treat); agreement as a function of β (main model: fitted values; hand-set shown for comparison)
-    figS1_beta_participants.png  # per-participant β with values fixed at the pooled fit
 ```
 
 ## How to run

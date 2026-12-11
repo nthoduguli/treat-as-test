@@ -515,30 +515,6 @@ panel_label(ax_r, "b", x=-0.2, y=1.08)
 save(fig, "fig4_model_vs_human.png", synthetic)
 
 # ---------------------------------------------------------------------------
-# Figure S1: per-participant β (outcome values fixed at the pooled fit)
-# ---------------------------------------------------------------------------
-# With the values fixed, every steroid case carries the same information gain
-# and control cases carry none, so a participant's β depends only on how many
-# of the 4 steroid cases they treated.
-pp = fits[(fits.model == MAIN) & (fits.level == "participant")]
-n_ster = (data[data.drug == "steroids"].groupby("participant").treat.sum()
-          .rename("n_steroids").reset_index())
-pp = pp.merge(n_ster, left_on="participant_id", right_on="participant")
-counts = pp.groupby("beta").agg(n=("participant_id", "size"), k=("n_steroids", "first")).reset_index()
-grid_max = sweep.beta.max()
-fig, ax = plt.subplots(figsize=(6.5, 3.8), layout="constrained")
-xpos = np.arange(len(counts))
-ax.bar(xpos, counts.n, 0.7, color=MODEL)
-for xi, r in zip(xpos, counts.itertuples()):
-    ax.text(xi, r.n + 0.15, f"{r.n}", ha="center", fontsize=9, color=INK)
-labels = [(f"≥ {b:g}" if b >= grid_max else f"{b:g}") + f"\ntreated {k}/4" for b, k in zip(counts.beta, counts.k)]
-ax.set_xticks(xpos, labels, fontsize=9)
-ax.set_ylim(0, counts.n.max() + 1.5)
-ax.set_xlabel("per-participant β  (steroid cases treated)")
-ax.set_ylabel("participants")
-save(fig, "figS1_beta_participants.png", synthetic)
-
-# ---------------------------------------------------------------------------
 # Tables
 # ---------------------------------------------------------------------------
 print("\nHuman effects on p(treat)")
