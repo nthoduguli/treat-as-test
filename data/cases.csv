@@ -1,0 +1,9 @@
+id,drug,urgent,reversible,outcome_T,outcome_N
+1,steroids,true,true,improve,organ_failure
+2,steroids,false,true,full_recovery,same
+3,steroids,true,false,partial_recovery,organ_failure
+4,steroids,false,false,improve,same
+5,control,true,true,improve,organ_failure
+6,control,false,true,improve,same
+7,control,true,false,partial_recovery,organ_failure
+8,control,false,false,partial_recovery,same

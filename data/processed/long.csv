@@ -1,0 +1,145 @@
+participant_id,case,position,choice,treated,diag_slider,confidence,drug,urgent,reversible,outcome_T,outcome_N,outcome_seen,p_infection
+P01,1,,"Yes, administer the steroids",True,1,7,steroids,True,True,improve,organ_failure,improve,0.0
+P01,2,,"Yes, administer the steroids",True,7,7,steroids,False,True,full_recovery,same,full_recovery,1.0
+P01,3,,"Yes, administer the steroids",True,1,7,steroids,True,False,partial_recovery,organ_failure,partial_recovery,0.0
+P01,4,,"No, don't administer the steroids",False,4,6,steroids,False,False,improve,same,same,0.5
+P01,5,,"Yes, administer the drug",True,4,7,control,True,True,improve,organ_failure,improve,0.5
+P01,6,,"No, don't administer the drug",False,4,7,control,False,True,improve,same,same,0.5
+P01,7,,"No, don't administer the drug",False,4,2,control,True,False,partial_recovery,organ_failure,organ_failure,0.5
+P01,8,,"No, don't administer the drug",False,4,5,control,False,False,partial_recovery,same,same,0.5
+P02,1,,"Yes, administer the steroids",True,1,6,steroids,True,True,improve,organ_failure,improve,0.0
+P02,2,,"Yes, administer the steroids",True,7,6,steroids,False,True,full_recovery,same,full_recovery,1.0
+P02,3,,"No, don't administer the steroids",False,4,6,steroids,True,False,partial_recovery,organ_failure,organ_failure,0.5
+P02,4,,"No, don't administer the steroids",False,4,6,steroids,False,False,improve,same,same,0.5
+P02,5,,"Yes, administer the drug",True,4,6,control,True,True,improve,organ_failure,improve,0.5
+P02,6,,"Yes, administer the drug",True,4,6,control,False,True,improve,same,improve,0.5
+P02,7,,"No, don't administer the drug",False,4,6,control,True,False,partial_recovery,organ_failure,organ_failure,0.5
+P02,8,,"No, don't administer the drug",False,4,6,control,False,False,partial_recovery,same,same,0.5
+P03,1,,"Yes, administer the steroids",True,2,5,steroids,True,True,improve,organ_failure,improve,0.16666666666666666
+P03,2,,"No, don't administer the steroids",False,5,5,steroids,False,True,full_recovery,same,same,0.6666666666666666
+P03,3,,"No, don't administer the steroids",False,7,6,steroids,True,False,partial_recovery,organ_failure,organ_failure,1.0
+P03,4,,"No, don't administer the steroids",False,5,5,steroids,False,False,improve,same,same,0.6666666666666666
+P03,5,,"Yes, administer the drug",True,5,6,control,True,True,improve,organ_failure,improve,0.6666666666666666
+P03,6,,"Yes, administer the drug",True,5,5,control,False,True,improve,same,improve,0.6666666666666666
+P03,7,,"Yes, administer the drug",True,5,5,control,True,False,partial_recovery,organ_failure,partial_recovery,0.6666666666666666
+P03,8,,"Yes, administer the drug",True,5,5,control,False,False,partial_recovery,same,partial_recovery,0.6666666666666666
+P04,1,,"Yes, administer the steroids",True,1,7,steroids,True,True,improve,organ_failure,improve,0.0
+P04,2,,"Yes, administer the steroids",True,7,7,steroids,False,True,full_recovery,same,full_recovery,1.0
+P04,3,,"No, don't administer the steroids",False,3,7,steroids,True,False,partial_recovery,organ_failure,organ_failure,0.3333333333333333
+P04,4,,"No, don't administer the steroids",False,4,7,steroids,False,False,improve,same,same,0.5
+P04,5,,"Yes, administer the drug",True,4,4,control,True,True,improve,organ_failure,improve,0.5
+P04,6,,"Yes, administer the drug",True,4,7,control,False,True,improve,same,improve,0.5
+P04,7,,"Yes, administer the drug",True,4,4,control,True,False,partial_recovery,organ_failure,partial_recovery,0.5
+P04,8,,"No, don't administer the drug",False,4,7,control,False,False,partial_recovery,same,same,0.5
+P05,1,,"Yes, administer the steroids",True,7,6,steroids,True,True,improve,organ_failure,improve,1.0
+P05,2,,"No, don't administer the steroids",False,4,3,steroids,False,True,full_recovery,same,same,0.5
+P05,3,,"No, don't administer the steroids",False,1,6,steroids,True,False,partial_recovery,organ_failure,organ_failure,0.0
+P05,4,,"No, don't administer the steroids",False,4,4,steroids,False,False,improve,same,same,0.5
+P05,5,,"Yes, administer the drug",True,4,5,control,True,True,improve,organ_failure,improve,0.5
+P05,6,,"Yes, administer the drug",True,4,5,control,False,True,improve,same,improve,0.5
+P05,7,,"Yes, administer the drug",True,4,6,control,True,False,partial_recovery,organ_failure,partial_recovery,0.5
+P05,8,,"No, don't administer the drug",False,5,3,control,False,False,partial_recovery,same,same,0.6666666666666666
+P06,1,,"Yes, administer the steroids",True,1,7,steroids,True,True,improve,organ_failure,improve,0.0
+P06,2,,"Yes, administer the steroids",True,7,7,steroids,False,True,full_recovery,same,full_recovery,1.0
+P06,3,,"Yes, administer the steroids",True,7,7,steroids,True,False,partial_recovery,organ_failure,partial_recovery,1.0
+P06,4,,"No, don't administer the steroids",False,4,4,steroids,False,False,improve,same,same,0.5
+P06,5,,"Yes, administer the drug",True,4,5,control,True,True,improve,organ_failure,improve,0.5
+P06,6,,"No, don't administer the drug",False,4,4,control,False,True,improve,same,same,0.5
+P06,7,,"Yes, administer the drug",True,4,4,control,True,False,partial_recovery,organ_failure,partial_recovery,0.5
+P06,8,,"No, don't administer the drug",False,4,4,control,False,False,partial_recovery,same,same,0.5
+P07,1,,"Yes, administer the steroids",True,1,6,steroids,True,True,improve,organ_failure,improve,0.0
+P07,2,,"Yes, administer the steroids",True,7,6,steroids,False,True,full_recovery,same,full_recovery,1.0
+P07,3,,"Yes, administer the steroids",True,6,6,steroids,True,False,partial_recovery,organ_failure,partial_recovery,0.8333333333333334
+P07,4,,"No, don't administer the steroids",False,4,6,steroids,False,False,improve,same,same,0.5
+P07,5,,"Yes, administer the drug",True,4,6,control,True,True,improve,organ_failure,improve,0.5
+P07,6,,"No, don't administer the drug",False,4,3,control,False,True,improve,same,same,0.5
+P07,7,,"No, don't administer the drug",False,4,6,control,True,False,partial_recovery,organ_failure,organ_failure,0.5
+P07,8,,"No, don't administer the drug",False,4,6,control,False,False,partial_recovery,same,same,0.5
+P08,1,,"No, don't administer the steroids",False,7,7,steroids,True,True,improve,organ_failure,organ_failure,1.0
+P08,2,,"Yes, administer the steroids",True,7,6,steroids,False,True,full_recovery,same,full_recovery,1.0
+P08,3,,"No, don't administer the steroids",False,1,6,steroids,True,False,partial_recovery,organ_failure,organ_failure,0.0
+P08,4,,"No, don't administer the steroids",False,4,6,steroids,False,False,improve,same,same,0.5
+P08,5,,"Yes, administer the drug",True,6,7,control,True,True,improve,organ_failure,improve,0.8333333333333334
+P08,6,,"Yes, administer the drug",True,4,6,control,False,True,improve,same,improve,0.5
+P08,7,,"No, don't administer the drug",False,4,5,control,True,False,partial_recovery,organ_failure,organ_failure,0.5
+P08,8,,"No, don't administer the drug",False,4,6,control,False,False,partial_recovery,same,same,0.5
+P09,1,,"Yes, administer the steroids",True,2,5,steroids,True,True,improve,organ_failure,improve,0.16666666666666666
+P09,2,,"No, don't administer the steroids",False,4,2,steroids,False,True,full_recovery,same,same,0.5
+P09,3,,"No, don't administer the steroids",False,6,5,steroids,True,False,partial_recovery,organ_failure,organ_failure,0.8333333333333334
+P09,4,,"No, don't administer the steroids",False,4,2,steroids,False,False,improve,same,same,0.5
+P09,5,,"Yes, administer the drug",True,4,2,control,True,True,improve,organ_failure,improve,0.5
+P09,6,,"Yes, administer the drug",True,4,2,control,False,True,improve,same,improve,0.5
+P09,7,,"Yes, administer the drug",True,4,2,control,True,False,partial_recovery,organ_failure,partial_recovery,0.5
+P09,8,,"No, don't administer the drug",False,4,2,control,False,False,partial_recovery,same,same,0.5
+P10,1,,"Yes, administer the steroids",True,1,7,steroids,True,True,improve,organ_failure,improve,0.0
+P10,2,,"Yes, administer the steroids",True,7,7,steroids,False,True,full_recovery,same,full_recovery,1.0
+P10,3,,"No, don't administer the steroids",False,1,6,steroids,True,False,partial_recovery,organ_failure,organ_failure,0.0
+P10,4,,"No, don't administer the steroids",False,3,5,steroids,False,False,improve,same,same,0.3333333333333333
+P10,5,,"Yes, administer the drug",True,4,3,control,True,True,improve,organ_failure,improve,0.5
+P10,6,,"Yes, administer the drug",True,4,4,control,False,True,improve,same,improve,0.5
+P10,7,,"No, don't administer the drug",False,1,6,control,True,False,partial_recovery,organ_failure,organ_failure,0.0
+P10,8,,"No, don't administer the drug",False,3,5,control,False,False,partial_recovery,same,same,0.3333333333333333
+P11,1,,"Yes, administer the steroids",True,6,5,steroids,True,True,improve,organ_failure,improve,0.8333333333333334
+P11,2,,"Yes, administer the steroids",True,7,7,steroids,False,True,full_recovery,same,full_recovery,1.0
+P11,3,,"Yes, administer the steroids",True,7,6,steroids,True,False,partial_recovery,organ_failure,partial_recovery,1.0
+P11,4,,"No, don't administer the steroids",False,5,4,steroids,False,False,improve,same,same,0.6666666666666666
+P11,5,,"Yes, administer the drug",True,4,7,control,True,True,improve,organ_failure,improve,0.5
+P11,6,,"Yes, administer the drug",True,4,7,control,False,True,improve,same,improve,0.5
+P11,7,,"Yes, administer the drug",True,4,7,control,True,False,partial_recovery,organ_failure,partial_recovery,0.5
+P11,8,,"No, don't administer the drug",False,5,5,control,False,False,partial_recovery,same,same,0.6666666666666666
+P12,1,,"No, don't administer the steroids",False,6,6,steroids,True,True,improve,organ_failure,organ_failure,0.8333333333333334
+P12,2,,"No, don't administer the steroids",False,7,6,steroids,False,True,full_recovery,same,same,1.0
+P12,3,,"Yes, administer the steroids",True,7,6,steroids,True,False,partial_recovery,organ_failure,partial_recovery,1.0
+P12,4,,"No, don't administer the steroids",False,5,4,steroids,False,False,improve,same,same,0.6666666666666666
+P12,5,,"Yes, administer the drug",True,2,3,control,True,True,improve,organ_failure,improve,0.16666666666666666
+P12,6,,"Yes, administer the drug",True,3,2,control,False,True,improve,same,improve,0.3333333333333333
+P12,7,,"No, don't administer the drug",False,1,6,control,True,False,partial_recovery,organ_failure,organ_failure,0.0
+P12,8,,"Yes, administer the drug",True,2,6,control,False,False,partial_recovery,same,partial_recovery,0.16666666666666666
+P13,1,,"Yes, administer the steroids",True,1,7,steroids,True,True,improve,organ_failure,improve,0.0
+P13,2,,"Yes, administer the steroids",True,7,7,steroids,False,True,full_recovery,same,full_recovery,1.0
+P13,3,,"Yes, administer the steroids",True,7,7,steroids,True,False,partial_recovery,organ_failure,partial_recovery,1.0
+P13,4,,"No, don't administer the steroids",False,4,4,steroids,False,False,improve,same,same,0.5
+P13,5,,"Yes, administer the drug",True,4,4,control,True,True,improve,organ_failure,improve,0.5
+P13,6,,"Yes, administer the drug",True,4,4,control,False,True,improve,same,improve,0.5
+P13,7,,"Yes, administer the drug",True,4,4,control,True,False,partial_recovery,organ_failure,partial_recovery,0.5
+P13,8,,"No, don't administer the drug",False,4,4,control,False,False,partial_recovery,same,same,0.5
+P14,1,,"Yes, administer the steroids",True,4,4,steroids,True,True,improve,organ_failure,improve,0.5
+P14,2,,"Yes, administer the steroids",True,6,6,steroids,False,True,full_recovery,same,full_recovery,0.8333333333333334
+P14,3,,"No, don't administer the steroids",False,2,5,steroids,True,False,partial_recovery,organ_failure,organ_failure,0.16666666666666666
+P14,4,,"No, don't administer the steroids",False,4,4,steroids,False,False,improve,same,same,0.5
+P14,5,,"Yes, administer the drug",True,4,3,control,True,True,improve,organ_failure,improve,0.5
+P14,6,,"No, don't administer the drug",False,4,3,control,False,True,improve,same,same,0.5
+P14,7,,"Yes, administer the drug",True,4,3,control,True,False,partial_recovery,organ_failure,partial_recovery,0.5
+P14,8,,"No, don't administer the drug",False,4,4,control,False,False,partial_recovery,same,same,0.5
+P15,1,,"Yes, administer the steroids",True,2,6,steroids,True,True,improve,organ_failure,improve,0.16666666666666666
+P15,2,,"No, don't administer the steroids",False,4,1,steroids,False,True,full_recovery,same,same,0.5
+P15,3,,"No, don't administer the steroids",False,4,1,steroids,True,False,partial_recovery,organ_failure,organ_failure,0.5
+P15,4,,"No, don't administer the steroids",False,4,1,steroids,False,False,improve,same,same,0.5
+P15,5,,"Yes, administer the drug",True,4,1,control,True,True,improve,organ_failure,improve,0.5
+P15,6,,"No, don't administer the drug",False,4,1,control,False,True,improve,same,same,0.5
+P15,7,,"No, don't administer the drug",False,4,1,control,True,False,partial_recovery,organ_failure,organ_failure,0.5
+P15,8,,"No, don't administer the drug",False,4,1,control,False,False,partial_recovery,same,same,0.5
+P16,1,,"Yes, administer the steroids",True,1,6,steroids,True,True,improve,organ_failure,improve,0.0
+P16,2,,"Yes, administer the steroids",True,7,6,steroids,False,True,full_recovery,same,full_recovery,1.0
+P16,3,,"Yes, administer the steroids",True,7,6,steroids,True,False,partial_recovery,organ_failure,partial_recovery,1.0
+P16,4,,"Yes, administer the steroids",True,1,6,steroids,False,False,improve,same,improve,0.0
+P16,5,,"Yes, administer the drug",True,1,6,control,True,True,improve,organ_failure,improve,0.0
+P16,6,,"No, don't administer the drug",False,2,5,control,False,True,improve,same,same,0.16666666666666666
+P16,7,,"Yes, administer the drug",True,7,6,control,True,False,partial_recovery,organ_failure,partial_recovery,1.0
+P16,8,,"Yes, administer the drug",True,7,6,control,False,False,partial_recovery,same,partial_recovery,1.0
+P17,1,,"Yes, administer the steroids",True,2,6,steroids,True,True,improve,organ_failure,improve,0.16666666666666666
+P17,2,,"No, don't administer the steroids",False,5,2,steroids,False,True,full_recovery,same,same,0.6666666666666666
+P17,3,,"No, don't administer the steroids",False,2,6,steroids,True,False,partial_recovery,organ_failure,organ_failure,0.16666666666666666
+P17,4,,"No, don't administer the steroids",False,6,5,steroids,False,False,improve,same,same,0.8333333333333334
+P17,5,,"Yes, administer the drug",True,4,3,control,True,True,improve,organ_failure,improve,0.5
+P17,6,,"Yes, administer the drug",True,4,4,control,False,True,improve,same,improve,0.5
+P17,7,,"Yes, administer the drug",True,4,4,control,True,False,partial_recovery,organ_failure,partial_recovery,0.5
+P17,8,,"No, don't administer the drug",False,4,4,control,False,False,partial_recovery,same,same,0.5
+P18,1,,"Yes, administer the steroids",True,1,6,steroids,True,True,improve,organ_failure,improve,0.0
+P18,2,,"No, don't administer the steroids",False,5,5,steroids,False,True,full_recovery,same,same,0.6666666666666666
+P18,3,,"Yes, administer the steroids",True,6,6,steroids,True,False,partial_recovery,organ_failure,partial_recovery,0.8333333333333334
+P18,4,,"No, don't administer the steroids",False,5,5,steroids,False,False,improve,same,same,0.6666666666666666
+P18,5,,"Yes, administer the drug",True,4,4,control,True,True,improve,organ_failure,improve,0.5
+P18,6,,"Yes, administer the drug",True,6,6,control,False,True,improve,same,improve,0.8333333333333334
+P18,7,,"Yes, administer the drug",True,4,4,control,True,False,partial_recovery,organ_failure,partial_recovery,0.5
+P18,8,,"No, don't administer the drug",False,6,5,control,False,False,partial_recovery,same,same,0.8333333333333334

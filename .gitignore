@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- treat-as-test project ---
+# Raw Qualtrics exports contain IP addresses and location: never commit
+data/raw/*
+!data/raw/.gitkeep
+# Synthetic data used only to test the pipeline
+data/processed/SYNTHETIC*
+.ipynb_checkpoints
+__pycache__/
+.DS_Store
