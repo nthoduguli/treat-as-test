@@ -16,7 +16,10 @@ const COL = (participant = :participant_id,   # anonymous participant id (P01, P
              case        = :case,             # 1–8, matches data/cases.csv `id`
              treat       = :treated)          # true = treated, false = did not treat
 
-const BETA_GRID = 0:0.25:30
+# β may be negative (information aversion). It is identified by the steroid vs.
+# control contrast: control cases have zero information gain, so their
+# likelihood does not depend on β.
+const BETA_GRID = -30:0.25:30
 
 # ---------------------------------------------------------------------------
 # Load data
@@ -77,7 +80,16 @@ for name in sort(collect(keys(VARIANTS)))
     end
 end
 
+# Model p(treat) for every case at every β on the grid, for plotting how
+# model–human agreement depends on β.
+sweep = DataFrame()
+for name in sort(collect(keys(VARIANTS))), b in BETA_GRID, c in CASES
+    push!(sweep, (model = String(name), beta = b, case_id = c.id,
+                  p_treat = p_treat(VARIANTS[name], c, b)))
+end
+
 mkpath(joinpath(ROOT, "results"))
 CSV.write(joinpath(ROOT, "results", "fitted_beta.csv"), fits)
 CSV.write(joinpath(ROOT, "results", "predictions.csv"), preds)
-println("Wrote results/fitted_beta.csv and results/predictions.csv")
+CSV.write(joinpath(ROOT, "results", "beta_sweep.csv"), sweep)
+println("Wrote results/fitted_beta.csv, results/predictions.csv, results/beta_sweep.csv")

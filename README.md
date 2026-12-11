@@ -25,13 +25,16 @@ data/
 src/
   model.jl                     # model definitions + ablation configs (+ sanity checks)
   fit.jl                       # fits β per model variant, writes results/
-  reshape_long.py              # raw Qualtrics export -> data/processed/long.csv
-analysis.py                    # stats and figures from results/ + data/processed/
-results/
-  predictions.csv              # per model × case: p(treat), predicted diagnosis rating (1–7) after each outcome
-  fitted_beta.csv              # pooled and per-participant β, log-likelihood, AIC, BIC
-  model_comparison.csv
+  fitted_beta.csv              # pooled and per-participant β (grid −30…30), log-likelihood, AIC, BIC
+  predictions.csv              # per model × case at the fitted β: p(treat), predicted diagnosis rating (1–7)
+  beta_sweep.csv               # per model × case: p(treat) at every β on the grid
+  model_comparison.csv         # AIC/BIC per model variant
+  human_stats.csv              # main effects of urgency, reversibility, drug on p(treat)
   figures/
+    fig1_task.png              # task and setup (example case)
+    fig2_model.png             # model diagram
+    fig3_human.png             # human choices and diagnoses
+    fig4_model_vs_human.png    # model vs. human p(treat); agreement as a function of β
 ```
 
 ## How to run

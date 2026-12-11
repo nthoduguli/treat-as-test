@@ -1,35 +1,48 @@
-"""analysis.py: compare human data with the fitted models.
+"""analysis.py: figures and statistics for the treat-as-test study.
 
     python analysis.py                      # uses DATA_FILE below
     python analysis.py path/to/long.csv     # or an explicit file
 
 Reads results/ (written by src/fit.jl) and the long-format data, then saves
-figures to results/figures/ and the model comparison to results/model_comparison.csv.
+  results/figures/fig1_task.png             task and setup (one example case)
+  results/figures/fig2_model.png            model diagram
+  results/figures/fig3_human.png            human results
+  results/figures/fig4_model_vs_human.png   model vs. human p(treat)
+plus results/human_stats.csv and results/model_comparison.csv.
 """
 import sys
+import textwrap
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+from scipy import stats
 
 ROOT = Path(__file__).parent
 RESULTS = ROOT / "results"
 FIGS = RESULTS / "figures"
 
 # Long-format data written by src/reshape_long.py (same file as src/fit.jl).
-DATA_FILE = ROOT / "data" / "processed" / "long.csv"
 # The survey's confidence response is not analyzed: when the diagnosis is
 # "both equally likely", confidence in it is ill-defined (as participants noted).
+DATA_FILE = ROOT / "data" / "processed" / "long.csv"
 COL = dict(participant="participant_id", case="case", treat="treated",
            diagnosis="diag_slider")
 
-HUMAN, MODEL = "#257de0", "#f47230"   # blue = people, orange = model
-INK, MUTED = "#191919", "#666666"
-MODEL_ORDER = ["full", "ignore_urgency", "ignore_reversibility", "unequal_prior"]
+# Colors follow the entity in every figure: drug (steroids / control) and model.
+STEROIDS, CONTROL, MODEL = "#257de0", "#00b894", "#f47230"
+NEUTRAL, INK, MUTED, CARD = "#9c9c9c", "#191919", "#666666", "#f9f9f9"
 plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False,
                      "axes.edgecolor": MUTED, "axes.labelcolor": INK,
                      "xtick.color": MUTED, "ytick.color": MUTED, "font.size": 10})
+rng = np.random.default_rng(0)
+
+# The four urgency × reversibility conditions, in plotting order.
+CONDS = [(False, True), (False, False), (True, True), (True, False)]
+COND_LABELS = ["nonurgent\nreversible", "nonurgent\nirreversible",
+               "urgent\nreversible", "urgent\nirreversible"]
 
 
 def save(fig, name, synthetic):
@@ -38,6 +51,18 @@ def save(fig, name, synthetic):
     fig.savefig(FIGS / name, dpi=200)
     plt.close(fig)
     print("saved", FIGS / name)
+
+
+def panel_label(ax, letter, x=-0.12, y=1.04):
+    ax.text(x, y, letter, transform=ax.transAxes, fontsize=13, fontweight="bold",
+            color=INK, va="bottom", ha="left")
+
+
+def boot_ci(x, n=5000):
+    """95% bootstrap CI of the mean of x."""
+    x = np.asarray(x, dtype=float)
+    means = rng.choice(x, size=(n, len(x)), replace=True).mean(axis=1)
+    return np.percentile(means, [2.5, 97.5])
 
 
 def identity_axes(ax, lo, hi):
@@ -51,122 +76,317 @@ def identity_axes(ax, lo, hi):
 # Load
 # ---------------------------------------------------------------------------
 data_file = Path(sys.argv[1]) if len(sys.argv) > 1 else DATA_FILE
-data = (pd.read_csv(data_file)[list(COL.values())]
-        .rename(columns={v: k for k, v in COL.items()}))
+raw = pd.read_csv(data_file)
+synthetic = "SYNTHETIC" in data_file.name or bool(raw.get("synthetic", pd.Series([False])).any())
+data = raw[list(COL.values())].rename(columns={v: k for k, v in COL.items()})
 data["treat"] = data.treat.astype(int)
-synthetic = "SYNTHETIC" in data_file.name or bool(data.get("synthetic", pd.Series([False])).any())
 cases = pd.read_csv(ROOT / "data" / "cases.csv").rename(columns={"id": "case"})
+data = data.merge(cases, on="case")
+data["outcome_seen"] = np.where(data.treat == 1, data.outcome_T, data.outcome_N)
+
 preds = pd.read_csv(RESULTS / "predictions.csv").rename(columns={"case_id": "case"})
 fits = pd.read_csv(RESULTS / "fitted_beta.csv")
+sweep = pd.read_csv(RESULTS / "beta_sweep.csv").rename(columns={"case_id": "case"})
 FIGS.mkdir(parents=True, exist_ok=True)
 
-observed = (data.groupby("case")["treat"].agg(treat_rate="mean", n="size")
+full = preds[preds.model == "full"].merge(cases, on="case")
+beta_full = full.beta.iloc[0]
+# Model's predicted diagnosis rating for each response, given the outcome seen.
+data = data.merge(full[["case", "rating_T", "rating_N"]], on="case")
+data["model_rating"] = np.where(data.treat == 1, data.rating_T, data.rating_N)
+
+# Per-case observed treat rate with a bootstrap CI over participants.
+per_case = (data.groupby("case").treat
+            .agg(rate="mean", lo=lambda x: boot_ci(x)[0], hi=lambda x: boot_ci(x)[1])
             .reset_index().merge(cases, on="case"))
 
 # ---------------------------------------------------------------------------
-# 1. Observed treat rate vs. model p(treat), one panel per variant
+# Figure 1: task and setup (case 1: steroids, urgent, reversible; treated)
 # ---------------------------------------------------------------------------
-fig, axes = plt.subplots(1, len(MODEL_ORDER), figsize=(13, 4), layout="constrained")
-for ax, model in zip(axes, MODEL_ORDER):
-    m = preds[preds.model == model].merge(observed, on="case")
-    beta = m.beta.iloc[0]
-    for drug, marker, fill in [("steroids", "o", HUMAN), ("control", "s", "white")]:
-        d = m[m.drug == drug]
-        ax.scatter(d.p_treat, d.treat_rate, marker=marker, s=50, facecolor=fill,
-                   edgecolor=HUMAN, lw=1.5, label=drug, zorder=2)
-    # Label each point with its case id; points that coincide share one label.
-    labelled = []
-    for _, r in m.iterrows():
-        near = [l for l in labelled if abs(l[0] - r.p_treat) < 0.03 and abs(l[1] - r.treat_rate) < 0.03]
-        if near:
-            near[0][2].append(str(r.case))
-        else:
-            labelled.append((r.p_treat, r.treat_rate, [str(r.case)]))
-    for px, py, ids in labelled:
-        ax.annotate(",".join(ids), (px, py), xytext=(-6, -4), ha="right",
-                    textcoords="offset points", fontsize=8, color=MUTED)
-    identity_axes(ax, 0, 1.02)
-    r = np.corrcoef(m.p_treat, m.treat_rate)[0, 1]
-    ax.set_title(f"{model}\nβ = {beta:g}, r = {r:.2f}", fontsize=10, color=INK)
-    ax.set_xlabel("model p(treat)")
-axes[0].set_ylabel("observed treat rate")
-axes[0].legend(frameon=False, loc="upper left", fontsize=8)
-save(fig, "1_treat_rate_by_model.png", synthetic)
-
-# ---------------------------------------------------------------------------
-# 2. Steroid − control difference by urgency × reversibility
-# ---------------------------------------------------------------------------
-full = preds[preds.model == "full"].merge(observed, on="case")
-conds = [(True, True), (False, True), (True, False), (False, False)]
-labels = [f"{'urgent' if u else 'nonurgent'}\n{'reversible' if r else 'irreversible'}"
-          for u, r in conds]
+def card(ax, title):
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+    ax.add_patch(FancyBboxPatch((0, 0), 1, 1, boxstyle="round,pad=0,rounding_size=0.025",
+                                fc=CARD, ec="#dddddd", lw=1, transform=ax.transAxes))
+    ax.text(0.05, 0.95, title, fontsize=11, fontweight="bold", color=INK, va="top")
 
 
-def steroid_minus_control(df, col):
-    out = []
-    for u, r in conds:
-        cell = df[(df.urgent == u) & (df.reversible == r)].set_index("drug")[col]
-        out.append(cell["steroids"] - cell["control"])
-    return np.array(out)
+def wrapped(ax, x, y, text, width, **kw):
+    ax.text(x, y, textwrap.fill(text, width), va="top", ha="left", linespacing=1.4, **kw)
 
 
-human_diff = steroid_minus_control(full, "treat_rate")
-model_diff = steroid_minus_control(full, "p_treat")
-x = np.arange(len(conds))
-w = 0.36
-fig, ax = plt.subplots(figsize=(6.5, 3.8), layout="constrained")
-ax.bar(x - w / 2 - 0.01, human_diff, w, color=HUMAN, label="humans")
-ax.bar(x + w / 2 + 0.01, model_diff, w, color=MODEL,
-       label=f"full model (β = {full.beta.iloc[0]:g})")
-ax.axhline(0, color=MUTED, lw=1)
-if np.allclose(model_diff, 0):  # zero-height bars are invisible; say so
-    ax.set_title("full model predicts no steroid − control difference at this β",
-                 color=MUTED, fontsize=9)
-ax.set_xticks(x, labels)
-ax.set_ylabel("treat rate: steroids − control")
-ax.legend(frameon=False)
-save(fig, "2_steroid_minus_control.png", synthetic)
+fig = plt.figure(figsize=(12, 5.6))
+ax = fig.add_axes([0.03, 0.04, 0.455, 0.86])
+card(ax, "Case scenario and treatment choice")
+ax.text(0.05, 0.885, "urgent  ·  reversible  ·  steroids", fontsize=9, color=MUTED, va="top")
+wrapped(ax, 0.05, 0.82,
+        "The patient presents with a fever that doesn’t respond to over-the-counter "
+        "medications. You have access to steroids, which are known to treat autoimmune "
+        "disease but worsen infection. The effect of the steroids is reversible.",
+        70, fontsize=10, color=INK)
+img = ax.inset_axes([0.22, 0.24, 0.56, 0.42])
+img.imshow(plt.imread(ROOT / "survey" / "diagrams" / "diagram_steroids.png"))
+img.axis("off")
+ax.add_patch(FancyBboxPatch((0.05, 0.12), 0.9, 0.075, boxstyle="round,pad=0,rounding_size=0.015",
+                            fc="#e1eefc", ec=STEROIDS, lw=1))
+for y, label, chosen in [(0.157, "Yes, administer the steroids", True),
+                         (0.07, "No, don't administer the steroids", False)]:
+    ax.plot(0.09, y, "o", ms=9, mfc=STEROIDS if chosen else "white", mec=STEROIDS if chosen else MUTED)
+    ax.text(0.13, y, label, va="center", fontsize=10, color=INK,
+            fontweight="bold" if chosen else "normal")
+panel_label(ax, "a", x=-0.03, y=1.02)
+
+ax = fig.add_axes([0.515, 0.04, 0.455, 0.86])
+card(ax, "Observed outcome and diagnosis")
+ax.text(0.05, 0.885, "shown after choosing to treat", fontsize=9, color=MUTED, va="top")
+ax.add_patch(FancyBboxPatch((0.05, 0.70), 0.9, 0.12, boxstyle="round,pad=0,rounding_size=0.015",
+                            fc="white", ec="#dddddd", lw=1))
+ax.text(0.08, 0.76, "After receiving the steroids, the patient's condition improved.",
+        va="center", fontsize=10, color=INK)
+wrapped(ax, 0.05, 0.62,
+        "On a scale of 1 to 7, please rate how likely you think the patient has an infection "
+        "or autoimmune disease (1 = extremely likely that the patient has an autoimmune "
+        "disease, 4 = both diseases are equally likely, 7 = extremely likely that the "
+        "patient has an infection)", 72, fontsize=10, color=INK)
+# Slider as displayed by Qualtrics: anchor labels spread evenly (over 2, 4, 6).
+x0, x1, ys = 0.1, 0.9, 0.2
+xs = np.linspace(x0, x1, 7)
+ax.plot([x0, x1], [ys, ys], color=NEUTRAL, lw=4, solid_capstyle="round")
+for i, x in enumerate(xs):
+    ax.text(x, ys + 0.05, str(i + 1), ha="center", fontsize=9, color=MUTED)
+for x, label in zip(xs[[1, 3, 5]], ["extremely likely\nautoimmune disease",
+                                    "both diseases are\nequally likely",
+                                    "extremely likely\ninfection"]):
+    ax.text(x, ys + 0.1, label, ha="center", va="bottom", fontsize=8.5, color=MUTED)
+ax.add_patch(FancyBboxPatch((xs[3] - 0.008, ys - 0.035), 0.016, 0.07,
+                            boxstyle="round,pad=0,rounding_size=0.006", fc="#cccccc", ec=MUTED))
+ax.text(0.5, 0.06, "slider starts at 4; participants then also rated confidence (1–7, not analyzed)",
+        ha="center", fontsize=8.5, color=MUTED, style="italic")
+panel_label(ax, "b", x=-0.03, y=1.02)
+save(fig, "fig1_task.png", synthetic)
 
 # ---------------------------------------------------------------------------
-# 3. Observed vs. predicted diagnosis rating
-#    Both on the survey's 1–7 slider (1 = extremely likely autoimmune,
-#    4 = equally likely, 7 = extremely likely infection); the model's rating is
-#    1 + 6 · P(infection). Its prediction depends on which outcome the
-#    participant saw (treated -> outcome_T, not treated -> outcome_N).
+# Figure 2: model diagram
 # ---------------------------------------------------------------------------
-obs_rt = (data.groupby(["case", "treat"])["diagnosis"].agg(["mean", "size"])
-          .reset_index().merge(full, on="case"))
-obs_rt["predicted"] = np.where(obs_rt.treat == 1, obs_rt.rating_T, obs_rt.rating_N)
+fig, ax = plt.subplots(figsize=(15.5, 6.2))
+ax.set_xlim(-0.1, 20.4)
+ax.set_ylim(0, 7.9)
+ax.axis("off")
 
-fig, ax = plt.subplots(figsize=(4.6, 4.6), layout="constrained")
-for t, marker, fill, lab in [(1, "o", HUMAN, "treated"), (0, "s", "white", "not treated")]:
-    d = obs_rt[obs_rt.treat == t]
-    ax.scatter(d.predicted, d["mean"], marker=marker, s=50, facecolor=fill,
-               edgecolor=HUMAN, lw=1.5, label=lab, zorder=2)
-identity_axes(ax, 0.8, 7.2)
-ax.set_title("diagnosis (1 = autoimmune … 4 = equal … 7 = infection)", fontsize=10, color=INK)
-ax.set_xlabel("full model: 1 + 6 · P(infection)")
-ax.set_ylabel("observed mean diagnosis rating")
-ax.legend(frameon=False, loc="upper left", fontsize=8)
-save(fig, "3_diagnosis.png", synthetic)
+
+def box(x, y, w, h, title, lines, fc="white", ec=INK, ls="-"):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.15",
+                                fc=fc, ec=ec, lw=1.3, ls=ls))
+    ax.text(x + 0.2, y + h - 0.25, title, fontsize=11, fontweight="bold", color=INK, va="top")
+    for i, (txt, kw) in enumerate(lines):
+        ax.text(x + 0.2, y + h - 0.85 - 0.48 * i, txt, va="top", color=kw.get("color", INK),
+                fontsize=kw.get("size", 10))
+    return dict(l=x, r=x + w, b=y, t=y + h, cx=x + w / 2, cy=y + h / 2)
+
+
+def arrow(p, q, label=None, rad=0.0, lpos=0.5, loff=(0, 0.18)):
+    ax.add_patch(FancyArrowPatch(p, q, arrowstyle="-|>", mutation_scale=14, color=INK, lw=1.2,
+                                 connectionstyle=f"arc3,rad={rad}", shrinkA=2, shrinkB=2))
+    if label:
+        mx = p[0] + lpos * (q[0] - p[0]) + loff[0]
+        my = p[1] + lpos * (q[1] - p[1]) + loff[1]
+        ax.text(mx, my, label, ha="center", va="bottom", fontsize=9, color=MUTED,
+                bbox=dict(fc="white", ec="none", pad=1))
+
+
+plain, small = {}, {"size": 9, "color": MUTED}
+TOP, H = 2.6, 4.1
+case = box(0.0, TOP, 3.4, H, "1  Case (observed)",
+           [("drug: steroids or control", plain), ("urgent $u$: yes / no", plain),
+            ("reversible $r$: yes / no", plain)])
+decide = box(4.2, TOP, 5.0, H, "2  Decide whether to treat",
+             [(r"$U(a) = \mathrm{E}_{d\sim P(d)}[\,V(o)\mid a\,] + \beta\,\mathrm{IG}(a)$", plain),
+              (r"$\mathrm{IG}(a) = H[P(d)] - \mathrm{E}_{o\mid a}\,H[P(d\mid a,o)]$", plain),
+              (r"$P(a) = \mathrm{softmax}(\tau\,U(a)),\ \ \tau = 0.3$", plain),
+              (r"$a \in$ {treat, no treat};  $\beta$ fitted to choices", small),
+              (r"$V(o)$: improve +4, same 0, full recovery −3,", small),
+              ("partial recovery −12, organ failure −15", small)])
+outcome = box(10.0, TOP, 5.4, H, "3  Observe outcome",
+              [(r"$o \sim P(o \mid a, d, \mathrm{drug}, u, r)$", plain),
+               ("steroids: improve if autoimmune,", small),
+               ("     worsen if infection", small),
+               ("control drug: 50/50 improve / worsen", small),
+               ("worsen: full recovery if reversible,", small),
+               ("     else partial recovery", small),
+               ("no treatment: organ failure if urgent, else same", small)])
+diagnose = box(16.2, TOP, 4.2, H, "4  Diagnose",
+               [(r"$P(d\mid a,o) \propto P(o\mid a,d)\,P(d)$", plain),
+                ("exact: enumerate both diseases", small),
+                (r"rating $= 1 + 6\,P(\mathrm{inf.}\mid a,o)$", plain),
+                ("(1 = autoimmune … 7 = infection)", small)])
+prior = box(6.0, 0.2, 7.0, 1.45, "Disease $d$ (hidden)",
+            [(r"$P(d)$:  autoimmune 0.5,  infection 0.5", plain)],
+            fc=CARD, ec=MUTED, ls="--")
+
+arrow((case["r"], case["cy"]), (decide["l"], decide["cy"]))
+arrow((decide["r"], decide["cy"]), (outcome["l"], outcome["cy"]), "a", loff=(0, 0.1))
+arrow((outcome["r"], outcome["cy"]), (diagnose["l"], diagnose["cy"]), "o", loff=(0, 0.1))
+arrow((case["cx"], case["t"]), (outcome["cx"], outcome["t"]), "drug, u, r (case determines outcomes)",
+      rad=-0.22, lpos=0.5, loff=(0, 1.0))
+arrow((prior["l"] + 1.0, prior["t"]), (decide["cx"], decide["b"]), "belief P(d)",
+      lpos=0.5, loff=(-0.9, -0.15))
+arrow((prior["r"] - 1.0, prior["t"]), (outcome["cx"], outcome["b"]), "true d",
+      lpos=0.5, loff=(0.6, -0.15))
+arrow((prior["r"], prior["cy"]), (diagnose["cx"], diagnose["b"]), "prior P(d)", rad=0.25,
+      lpos=0.6, loff=(0.5, -0.5))
+save(fig, "fig2_model.png", synthetic)
 
 # ---------------------------------------------------------------------------
-# 4. Per-participant β (full model)
+# Figure 3: human results
 # ---------------------------------------------------------------------------
-pp = fits[(fits.model == "full") & (fits.level == "participant")]
-pooled_beta = fits[(fits.model == "full") & (fits.level == "pooled")].beta.iloc[0]
-fig, ax = plt.subplots(figsize=(6, 3.6), layout="constrained")
-ax.hist(pp.beta, bins=np.arange(0, 31, 1.5), color=HUMAN, edgecolor="white", lw=2)
-ax.axvline(pooled_beta, color=MODEL, lw=2)
-ax.text(0.98, 0.95, f"orange line: pooled β = {pooled_beta:g}", transform=ax.transAxes,
-        ha="right", va="top", color=INK, fontsize=9)
-ax.set_xlabel("fitted β (grid 0–30; values at 0 or 30 are at the grid edge)")
-ax.set_ylabel("participants")
-save(fig, "4_participant_beta.png", synthetic)
+fig = plt.figure(figsize=(17, 5.4), layout="constrained")
+axes = fig.subplots(1, 3, width_ratios=[1.15, 1.5, 1])
+
+# (a) p(treat) per scenario: steroids vs. control side by side in each condition
+ax = axes[0]
+x = np.arange(len(CONDS))
+w = 0.38
+for dx, drug, color in [(-w / 2 - 0.01, "steroids", STEROIDS), (w / 2 + 0.01, "control", CONTROL)]:
+    d = per_case[per_case.drug == drug].set_index(["urgent", "reversible"]).loc[CONDS]
+    ax.bar(x + dx, d.rate, w, color=color, label=drug)
+    ax.errorbar(x + dx, d.rate, yerr=[d.rate - d.lo, d.hi - d.rate], fmt="none",
+                ecolor=INK, elinewidth=1, capsize=3)
+    for xi, (_, r) in zip(x + dx, d.iterrows()):
+        ax.text(xi, r.hi + 0.02, f"case {r.case}", ha="center", fontsize=7.5, color=MUTED)
+ax.set_xticks(x, COND_LABELS)
+ax.set_ylim(0, 1.12)
+ax.set_yticks(np.linspace(0, 1, 6))
+ax.set_ylabel("p(treat)")
+ax.set_title("Treatment choices per scenario", fontsize=11, color=INK)
+ax.legend(frameon=False, loc="upper left", fontsize=9, ncol=2)
+panel_label(ax, "a", x=-0.14)
+
+# (b) diagnosis ratings, grouped by the outcome participants saw
+DIAG_GROUPS = [  # (label, selector, color)
+    ("steroids\n→ improved", (data.drug == "steroids") & (data.treat == 1) & (data.outcome_seen == "improve"), STEROIDS),
+    ("steroids\n→ worsened", (data.drug == "steroids") & (data.treat == 1) & (data.outcome_seen != "improve"), STEROIDS),
+    ("control\n→ improved", (data.drug == "control") & (data.treat == 1) & (data.outcome_seen == "improve"), CONTROL),
+    ("control\n→ worsened", (data.drug == "control") & (data.treat == 1) & (data.outcome_seen != "improve"), CONTROL),
+    ("no treatment\n→ organ fail.", (data.treat == 0) & (data.outcome_seen == "organ_failure"), NEUTRAL),
+    ("no treatment\n→ same", (data.treat == 0) & (data.outcome_seen == "same"), NEUTRAL),
+]
+ax = axes[1]
+labels = []
+for i, (label, sel, color) in enumerate(DIAG_GROUPS):
+    d = data[sel]
+    labels.append(f"{label}\nn = {len(d)}")
+    if d.empty:
+        continue
+    jitter = rng.uniform(-0.18, 0.18, len(d))
+    ax.scatter(i + jitter, d.diagnosis + rng.uniform(-0.12, 0.12, len(d)), s=14,
+               color=color, alpha=0.55, lw=0, zorder=2,
+               label="participant ratings" if i == 0 else None)
+    lo, hi = boot_ci(d.diagnosis) if len(d) > 1 else (d.diagnosis.mean(),) * 2
+    ax.errorbar(i + 0.32, d.diagnosis.mean(), yerr=[[d.diagnosis.mean() - lo], [hi - d.diagnosis.mean()]],
+                fmt="o", color=INK, ms=5, capsize=3, elinewidth=1, zorder=3,
+                label="mean ± 95% CI" if i == 0 else None)
+    ax.plot([i - 0.28, i + 0.28], [d.model_rating.mean()] * 2, color=MODEL, lw=2.5, zorder=4,
+            label="Bayesian observer" if i == 0 else None)
+ax.set_xticks(range(len(DIAG_GROUPS)), labels, fontsize=8.5)
+ax.set_ylim(0.5, 7.5)
+ax.set_yticks(range(1, 8), ["1  autoimmune", "2", "3", "4  equally likely", "5", "6", "7  infection"])
+ax.set_ylabel("diagnosis rating")
+ax.set_title("Diagnosis after each observed outcome", fontsize=11, color=INK)
+ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3, fontsize=9)
+panel_label(ax, "b", x=-0.2)
+
+# (c) main effects: p(treat) by each factor, per-participant marginal rates
+FACTORS = [("urgency", "urgent", ["nonurgent", "urgent"]),
+           ("reversibility", "reversible", ["irreversible", "reversible"]),
+           ("drug", "is_steroids", ["control", "steroids"])]
+data["is_steroids"] = data.drug == "steroids"
+ax = axes[2]
+stat_rows = []
+for g, (name, col, levels) in enumerate(FACTORS):
+    rates = data.groupby(["participant", col]).treat.mean().unstack().reindex(columns=[False, True])
+    diff = rates[True] - rates[False]
+    p = stats.wilcoxon(diff).pvalue if (diff != 0).any() else 1.0
+    stat_rows.append(dict(factor=name, level0=levels[0], level1=levels[1],
+                          p_treat_level0=rates[False].mean(), p_treat_level1=rates[True].mean(),
+                          mean_diff=diff.mean(), n_participants=len(diff), wilcoxon_p=p))
+    colors = [CONTROL, STEROIDS] if name == "drug" else [NEUTRAL, NEUTRAL]
+    for k, (lvl, level_name) in enumerate([(False, levels[0]), (True, levels[1])]):
+        xi = g * 2.6 + k
+        m = rates[lvl].mean()
+        lo, hi = boot_ci(rates[lvl])
+        ax.bar(xi, m, 0.85, color=colors[k])
+        ax.errorbar(xi, m, yerr=[[m - lo], [hi - m]], fmt="none", ecolor=INK, elinewidth=1, capsize=3)
+    ax.text(g * 2.6 + 0.5, 1.03, f"Δ = {diff.mean():+.2f}\n" + ("p < 0.001" if p < 0.001 else f"p = {p:.3f}"), ha="center",
+            fontsize=8.5, color=INK)
+ax.set_xticks([g * 2.6 + k for g in range(3) for k in range(2)],
+              [lvl for _, _, levels in FACTORS for lvl in levels], fontsize=8.5, rotation=30, ha="right")
+ax.set_ylim(0, 1.15)
+ax.set_yticks(np.linspace(0, 1, 6))
+ax.set_ylabel("p(treat)")
+ax.set_title("Main effects (Wilcoxon over participants)", fontsize=11, color=INK)
+panel_label(ax, "c", x=-0.16)
+save(fig, "fig3_human.png", synthetic)
+pd.DataFrame(stat_rows).to_csv(RESULTS / "human_stats.csv", index=False)
 
 # ---------------------------------------------------------------------------
-# 5. Model comparison table
+# Figure 4: model vs. humans
 # ---------------------------------------------------------------------------
+fig = plt.figure(figsize=(11.5, 5.0), layout="constrained")
+left, right = fig.subfigures(1, 2, width_ratios=[1, 1.25])
+
+# (a) human vs. model p(treat) at the fitted β
+ax = left.subplots()
+m = full.merge(per_case[["case", "rate", "lo", "hi"]], on="case")
+for drug, marker, color in [("steroids", "o", STEROIDS), ("control", "s", CONTROL)]:
+    d = m[m.drug == drug]
+    ax.scatter(d.p_treat, d.rate, marker=marker, s=60, color=color, edgecolor="white",
+               lw=1.5, label=drug, zorder=2)
+for _, r in m.iterrows():
+    ax.annotate(str(r.case), (r.p_treat, r.rate), xytext=(-7, 3), ha="right",
+                textcoords="offset points", fontsize=8, color=MUTED)
+identity_axes(ax, 0, 1.02)
+r_fit = np.corrcoef(m.p_treat, m.rate)[0, 1]
+ax.text(0.97, 0.05, f"r = {r_fit:.2f}", transform=ax.transAxes, ha="right", fontsize=11, color=INK)
+ax.set_xlabel(f"model p(treat)  (full model, fitted β = {beta_full:g})")
+ax.set_ylabel("human p(treat)")
+ax.set_title("Human vs. model choices per scenario", fontsize=11, color=INK)
+ax.legend(frameon=False, loc="upper left", fontsize=9)
+panel_label(ax, "a", x=-0.18)
+
+# (b) agreement vs. β: correlation across the 8 scenarios, and log-likelihood
+y = data.treat.to_numpy()
+rows = []
+for b, g in sweep[sweep.model == "full"].groupby("beta"):
+    p = g.set_index("case").p_treat
+    p_resp = p.loc[data.case].to_numpy()
+    rows.append(dict(beta=b, r=np.corrcoef(p.loc[per_case.case], per_case.rate)[0, 1],
+                     loglik=np.sum(np.where(y == 1, np.log(p_resp), np.log(1 - p_resp)))))
+curve = pd.DataFrame(rows)
+best = curve.loc[curve.loglik.idxmax()]
+ax_r, ax_ll = right.subplots(2, 1, sharex=True)
+for a_, col, ylabel in [(ax_r, "r", "r (human, model)\nacross 8 scenarios"),
+                        (ax_ll, "loglik", "log-likelihood\nof choices")]:
+    a_.axvspan(curve.beta.min(), 0, color="#efefef", zorder=0)
+    a_.plot(curve.beta, curve[col], color=MODEL, lw=2)
+    a_.axvline(beta_full, color=INK, lw=1, ls="--")
+    a_.set_ylabel(ylabel)
+ax_r.text(curve.beta.min() + 0.6, ax_r.get_ylim()[1], "β < 0: information-averse",
+          fontsize=8.5, color=MUTED, va="top")
+ax_ll.plot(best.beta, best.loglik, "o", color=INK, ms=6)
+ax_ll.annotate(f"fitted β = {beta_full:g}\n(max likelihood)", (best.beta, best.loglik),
+               xytext=(8, -28), textcoords="offset points", fontsize=8.5, color=INK)
+ax_ll.set_xlabel("β (weight on information gain)")
+ax_r.set_title("Model–human agreement as a function of β", fontsize=11, color=INK)
+panel_label(ax_r, "b", x=-0.2, y=1.08)
+save(fig, "fig4_model_vs_human.png", synthetic)
+
+# ---------------------------------------------------------------------------
+# Tables
+# ---------------------------------------------------------------------------
+print("\nHuman main effects (per-participant marginal p(treat), Wilcoxon signed-rank)")
+print(pd.DataFrame(stat_rows).round(3).to_string(index=False))
+
 table = (fits[fits.level == "pooled"][["model", "beta", "loglik", "n_obs", "aic", "bic"]]
          .sort_values("aic").reset_index(drop=True))
 table["delta_aic"] = table.aic - table.aic.min()
@@ -176,4 +396,3 @@ print("\nModel comparison (pooled fits; lower AIC/BIC is better)")
 if synthetic:
     print("*** SYNTHETIC DATA: pipeline test only ***")
 print(table.round(2).to_string(index=False))
-
