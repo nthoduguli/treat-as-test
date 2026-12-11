@@ -326,6 +326,20 @@ save(fig, "fig2_model.png", synthetic)
 # ---------------------------------------------------------------------------
 # Figure 3: human results
 # ---------------------------------------------------------------------------
+def stars(p):
+    return "***" if p < 0.001 else "**" if p < 0.01 else "*" if p < 0.05 else "ns"
+
+
+def sig_bracket(ax, x0, x1, y, p, fontsize=9):
+    """Horizontal line from x0 to x1 at height y with the significance mark centered on it."""
+    ax.plot([x0, x1], [y, y], color=INK, lw=0.9, solid_capstyle="butt", zorder=3)
+    mark = stars(p)
+    # Asterisks sit high in the glyph box; drop them so they center on the line.
+    dy = -0.006 * np.ptp(ax.get_ylim()) if "*" in mark else 0
+    ax.text((x0 + x1) / 2, y + dy, mark, ha="center", va="center", fontsize=fontsize, color=INK,
+            zorder=4, bbox=dict(facecolor="white", edgecolor="none", pad=1.5))
+
+
 fig = plt.figure(figsize=(17, 5.4), layout="constrained")
 axes = fig.subplots(1, 3, width_ratios=[1.15, 1.5, 1])
 
@@ -353,8 +367,7 @@ for xi, (u, r_), label in zip(x, CONDS, COND_LABELS):
                              level1="steroids", p_treat_level0=c_.mean(), p_treat_level1=s_.mean(),
                              mean_diff=s_.mean() - c_.mean(), n_participants=len(s_),
                              test="McNemar exact", p_value=p))
-    ax.text(xi, 1.08, "p < 0.001" if p < 0.001 else f"p = {p:.2f}", ha="center",
-            fontsize=8.5, color=INK)
+    sig_bracket(ax, xi - w - 0.01, xi + w + 0.01, 1.09, p)
 ax.set_xticks(x, COND_LABELS)
 ax.set_ylim(0, 1.14)
 ax.set_yticks(np.linspace(0, 1, 6))
@@ -417,11 +430,12 @@ for g, (name, col, levels) in enumerate(FACTORS):
         lo, hi = boot_ci(rates[lvl])
         ax.bar(xi, m, 0.85, color=colors[k])
         ax.errorbar(xi, m, yerr=[[m - lo], [hi - m]], fmt="none", ecolor=INK, elinewidth=1, capsize=3)
-    ax.text(g * 2.6 + 0.5, 1.03, f"Δ = {diff.mean():+.2f}\n" + ("p < 0.001" if p < 0.001 else f"p = {p:.3f}"), ha="center",
-            fontsize=8.5, color=INK)
+    sig_bracket(ax, g * 2.6 - 0.42, g * 2.6 + 1.42, 1.04, p)
+    ax.text(g * 2.6 + 0.5, 1.09, f"Δ = {diff.mean():+.2f}\n" + ("p < 0.001" if p < 0.001 else f"p = {p:.3f}"),
+            ha="center", va="bottom", fontsize=8.5, color=INK)
 ax.set_xticks([g * 2.6 + k for g in range(3) for k in range(2)],
               [lvl for _, _, levels in FACTORS for lvl in levels], fontsize=8.5, rotation=30, ha="right")
-ax.set_ylim(0, 1.15)
+ax.set_ylim(0, 1.25)
 ax.set_yticks(np.linspace(0, 1, 6))
 ax.set_ylabel("p(treat)")
 panel_label(ax, "c", x=-0.16)
