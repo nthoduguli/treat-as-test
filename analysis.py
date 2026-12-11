@@ -435,7 +435,23 @@ ax.set_yticks(np.linspace(0, 1, 6))
 ax.set_ylabel("p(treat)")
 panel_label(ax, "c", x=-0.16)
 save(fig, "fig3_human.png", synthetic)
-pd.DataFrame(stat_rows + mcnemar_rows).to_csv(RESULTS / "human_stats.csv", index=False)
+# Urgency × reversibility: the reversibility effect within urgent and within
+# non-urgent cases (per participant, averaged over drug), and their difference.
+cell = data.groupby(["participant", "urgent", "reversible"]).treat.mean().unstack(["urgent", "reversible"])
+rev_effect = {u: cell[(u, True)] - cell[(u, False)] for u in (True, False)}
+interaction_rows = []
+for name, diff, l0, l1, r0, r1 in [
+        ("reversibility | urgent", rev_effect[True], "irreversible", "reversible",
+         cell[(True, False)], cell[(True, True)]),
+        ("reversibility | nonurgent", rev_effect[False], "irreversible", "reversible",
+         cell[(False, False)], cell[(False, True)]),
+        ("urgency × reversibility", rev_effect[True] - rev_effect[False],
+         "rev. effect | nonurgent", "rev. effect | urgent", rev_effect[False], rev_effect[True])]:
+    p = stats.wilcoxon(diff).pvalue if (diff != 0).any() else 1.0
+    interaction_rows.append(dict(factor=name, level0=l0, level1=l1, p_treat_level0=r0.mean(),
+                                 p_treat_level1=r1.mean(), mean_diff=diff.mean(),
+                                 n_participants=len(diff), test="Wilcoxon signed-rank", p_value=p))
+pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows).to_csv(RESULTS / "human_stats.csv", index=False)
 
 # ---------------------------------------------------------------------------
 # Figure 4: model vs. humans
@@ -499,10 +515,36 @@ panel_label(ax_r, "b", x=-0.2, y=1.08)
 save(fig, "fig4_model_vs_human.png", synthetic)
 
 # ---------------------------------------------------------------------------
+# Figure S1: per-participant β (outcome values fixed at the pooled fit)
+# ---------------------------------------------------------------------------
+# With the values fixed, every steroid case carries the same information gain
+# and control cases carry none, so a participant's β depends only on how many
+# of the 4 steroid cases they treated.
+pp = fits[(fits.model == MAIN) & (fits.level == "participant")]
+n_ster = (data[data.drug == "steroids"].groupby("participant").treat.sum()
+          .rename("n_steroids").reset_index())
+pp = pp.merge(n_ster, left_on="participant_id", right_on="participant")
+counts = pp.groupby("beta").agg(n=("participant_id", "size"), k=("n_steroids", "first")).reset_index()
+grid_max = sweep.beta.max()
+fig, ax = plt.subplots(figsize=(6.5, 3.8), layout="constrained")
+xpos = np.arange(len(counts))
+ax.bar(xpos, counts.n, 0.7, color=MODEL)
+for xi, r in zip(xpos, counts.itertuples()):
+    ax.text(xi, r.n + 0.15, f"{r.n}", ha="center", fontsize=9, color=INK)
+labels = [(f"≥ {b:g}" if b >= grid_max else f"{b:g}") + f"\ntreated {k}/4" for b, k in zip(counts.beta, counts.k)]
+ax.set_xticks(xpos, labels, fontsize=9)
+ax.text(0.98, 0.95, f"pooled fit: β = {beta_main:g}", transform=ax.transAxes, ha="right",
+        va="top", fontsize=8.5, color=MUTED)
+ax.set_ylim(0, counts.n.max() + 1.5)
+ax.set_xlabel("per-participant β  (steroid cases treated)")
+ax.set_ylabel("participants")
+save(fig, "figS1_beta_participants.png", synthetic)
+
+# ---------------------------------------------------------------------------
 # Tables
 # ---------------------------------------------------------------------------
 print("\nHuman effects on p(treat)")
-print(pd.DataFrame(stat_rows + mcnemar_rows).round(3).to_string(index=False))
+print(pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows).round(3).to_string(index=False))
 
 table = (fits[fits.level == "pooled"][["model", "beta", "loglik", "n_obs", "aic", "bic"]]
          .sort_values("aic").reset_index(drop=True))

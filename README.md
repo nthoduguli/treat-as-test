@@ -25,17 +25,24 @@ data/
 src/
   model.jl                     # model definitions + ablation configs (+ sanity checks)
   fit.jl                       # fits β per model variant, writes results/
+results/
   fitted_beta.csv              # pooled and per-participant β (grid −30…30), log-likelihood, AIC, BIC
   predictions.csv              # per model × case at the fitted β: p(treat), predicted diagnosis rating (1–7)
   beta_sweep.csv               # per model × case: p(treat) at every β on the grid
   fitted_values.csv            # outcome values fitted jointly with β (model "fitted_values") vs. hand-set
+  parameter_ci.csv             # profile-likelihood 95% CIs for β and the fitted values
+  profile_likelihood.csv       # the profile log-likelihood curves behind those CIs
+  beta0_test.csv               # likelihood-ratio test of β = 0 (values fitted)
+  cv_leave_one_case_out.csv    # held-out predictions: fitted vs. hand-set values
   model_comparison.csv         # AIC/BIC per model variant
-  human_stats.csv              # effects on p(treat): main effects + steroid vs. control per condition
+  human_stats.csv              # effects on p(treat): main effects, steroid vs. control per condition,
+                               #   reversibility within urgent / nonurgent and their difference
   figures/
     fig1_task.png              # task and setup (example case)
     fig2_model.png             # model diagram
     fig3_human.png             # human choices and diagnoses
     fig4_model_vs_human.png    # model vs. human p(treat); agreement as a function of β (main model: fitted values; hand-set shown for comparison)
+    figS1_beta_participants.png  # per-participant β with values fixed at the pooled fit
 ```
 
 ## How to run

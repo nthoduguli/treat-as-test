@@ -1,0 +1,2 @@
+test,loglik_full,loglik_beta0,chi2,df,p_value
+LRT beta = 0 (values fitted),-67.36391578156078,-68.7843468644955,2.840862165869453,1,0.09189489457247846

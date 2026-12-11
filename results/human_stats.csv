@@ -6,3 +6,6 @@ drug | nonurgent reversible,control,steroids,0.6666666666666666,0.61111111111111
 drug | nonurgent irreversible,control,steroids,0.16666666666666666,0.05555555555555555,-0.1111111111111111,18,McNemar exact,0.5
 drug | urgent reversible,control,steroids,1.0,0.8888888888888888,-0.11111111111111116,18,McNemar exact,0.5
 drug | urgent irreversible,control,steroids,0.6111111111111112,0.4444444444444444,-0.16666666666666674,18,McNemar exact,0.5078125
+reversibility | urgent,irreversible,reversible,0.5277777777777778,0.9444444444444444,0.4166666666666667,18,Wilcoxon signed-rank,0.0012968957989590636
+reversibility | nonurgent,irreversible,reversible,0.1111111111111111,0.6388888888888888,0.5277777777777778,18,Wilcoxon signed-rank,0.0012542965346248052
+urgency × reversibility,rev. effect | nonurgent,rev. effect | urgent,0.5277777777777778,0.4166666666666667,-0.1111111111111111,18,Wilcoxon signed-rank,0.3572725590318748

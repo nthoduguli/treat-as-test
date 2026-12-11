@@ -107,22 +107,38 @@ q(a, c) = sum(full_cfg.prior[i] .* outcome_probs(full_cfg, a, c.drug, c.urgent, 
 n_case = [count(==(j), case_idx) for j in eachindex(CASES)]
 k_case = [count(i -> case_idx[i] == j && treated[i], eachindex(treated)) for j in eachindex(CASES)]
 
-best = (loglik = -Inf, values = OUTCOME_VALUE, beta = 0.0)
-for vf in VALUE_GRID[:full_recovery], vp in VALUE_GRID[:partial_recovery], vo in VALUE_GRID[:organ_failure]
-    V = [OUTCOME_VALUE[:improve], OUTCOME_VALUE[:same], vf, vp, vo]   # order of OUTCOMES
-    ΔEV = Δq * V
-    for b in BETA_GRID
-        ll = 0.0
-        for j in eachindex(CASES)
-            x = TAU * (ΔEV[j] + b * ΔIG[j])   # log-odds of treating
-            ll -= k_case[j] * log1pexp(-x) + (n_case[j] - k_case[j]) * log1pexp(x)
-        end
-        if ll > best.loglik
-            global best = (loglik = ll, beta = b,
-                           values = Dict(zip(OUTCOMES, V)))
+const VF, VP, VO = VALUE_GRID[:full_recovery], VALUE_GRID[:partial_recovery], VALUE_GRID[:organ_failure]
+values_vec(vf, vp, vo) = [OUTCOME_VALUE[:improve], OUTCOME_VALUE[:same], vf, vp, vo]   # order of OUTCOMES
+
+# Log-likelihood at every (V_full, V_partial, V_organ, β) on the grid, given
+# per-case treat counts k out of n. Cases with n = 0 drop out (used for CV).
+function value_grid_ll(k, n)
+    LL = Array{Float64}(undef, length(VF), length(VP), length(VO), length(BETA_GRID))
+    Threads.@threads for i1 in eachindex(VF)
+        for i2 in eachindex(VP), i3 in eachindex(VO)
+            ΔEV = Δq * values_vec(VF[i1], VP[i2], VO[i3])
+            for (ib, b) in enumerate(BETA_GRID)
+                ll = 0.0
+                for j in eachindex(CASES)
+                    n[j] == 0 && continue
+                    x = TAU * (ΔEV[j] + b * ΔIG[j])   # log-odds of treating
+                    ll -= k[j] * log1pexp(-x) + (n[j] - k[j]) * log1pexp(x)
+                end
+                LL[i1, i2, i3, ib] = ll
+            end
         end
     end
+    return LL
 end
+
+function grid_best(LL)
+    I = argmax(LL)
+    V = values_vec(VF[I[1]], VP[I[2]], VO[I[3]])
+    return (loglik = LL[I], beta = BETA_GRID[I[4]], values = Dict(zip(OUTCOMES, V)))
+end
+
+LL = value_grid_ll(k_case, n_case)
+best = grid_best(LL)
 fitted_cfg = ModelConfig(values = best.values)
 # Check the fast computation against the model itself.
 @assert all(isapprox(p_treat(fitted_cfg, c, best.beta),
@@ -145,6 +161,79 @@ for (o, g) in VALUE_GRID
     best.values[o] in (first(g), last(g)) && println("  note: $(o) is at the edge of its grid")
 end
 
+# ---------------------------------------------------------------------------
+# Uncertainty in the fitted parameters: profile likelihood
+# ---------------------------------------------------------------------------
+# For each parameter, maximize the log-likelihood over the other three at each
+# grid value. The 95% CI is where the profile is within χ²₁(0.95)/2 = 1.92 of
+# the maximum. The likelihood-ratio test of β = 0 compares the best fit with β
+# fixed at 0 (values still fitted) against the unrestricted fit.
+using Distributions: Chisq, cdf
+const CRIT = 3.841458820694124 / 2
+profiles = DataFrame()
+profile_ci = DataFrame()
+for (param, dim, grid) in [("beta", 4, BETA_GRID), ("full_recovery", 1, VF),
+                           ("partial_recovery", 2, VP), ("organ_failure", 3, VO)]
+    prof = vec(maximum(LL; dims = setdiff(1:4, dim)))
+    inside = grid[prof .>= best.loglik - CRIT]
+    for (g, l) in zip(grid, prof)
+        push!(profiles, (parameter = param, value = g, profile_loglik = l))
+    end
+    est = param == "beta" ? best.beta : best.values[Symbol(param)]
+    push!(profile_ci, (parameter = param, estimate = est, ci_low = minimum(inside), ci_high = maximum(inside),
+                       ci_at_grid_edge = minimum(inside) == first(grid) || maximum(inside) == last(grid)))
+end
+ib0 = findfirst(==(0), BETA_GRID)
+ll_beta0 = maximum(LL[:, :, :, ib0])
+lrt = 2 * (best.loglik - ll_beta0)
+p_beta0 = 1 - cdf(Chisq(1), lrt)
+println("\nProfile-likelihood 95% CIs (fitted_values):")
+show(profile_ci; allrows = true); println()
+println("LRT β = 0 vs. fitted β: χ²(1) = ", round(lrt, digits = 2), ", p = ", round(p_beta0, sigdigits = 3))
+k3 = 3
+push!(fits, (model = "fitted_values_beta0", level = "pooled", participant_id = "", beta = 0.0,
+             loglik = ll_beta0, n_obs = n, aic = 2k3 - 2ll_beta0, bic = k3 * log(n) - 2ll_beta0))
+
+# ---------------------------------------------------------------------------
+# Leave-one-case-out cross-validation
+# ---------------------------------------------------------------------------
+# Refit on 7 cases, predict p(treat) for the held-out case, and score the
+# held-out choices. Compares fitted values (β + 3 values) with hand-set values
+# (β only). Ties on the training grid (a held-out case can leave a value
+# unconstrained) are broken by argmax order; the held-out score reflects that.
+P_hand = [p_treat(full_cfg, c, b) for c in CASES, b in BETA_GRID]
+cv = DataFrame()
+for j in eachindex(CASES)
+    k_tr, n_tr = copy(k_case), copy(n_case)
+    k_tr[j] = n_tr[j] = 0
+    f = grid_best(value_grid_ll(k_tr, n_tr))
+    x = TAU * (Δq[j, :]' * [f.values[o] for o in OUTCOMES] + f.beta * ΔIG[j])
+    p_fit = 1 / (1 + exp(-x))
+    ll_h = [sum(k_tr[i] * log(P_hand[i, jb]) + (n_tr[i] - k_tr[i]) * log(1 - P_hand[i, jb])
+                for i in eachindex(CASES)) for jb in eachindex(BETA_GRID)]
+    jb = argmax(ll_h)
+    p_hand = P_hand[j, jb]
+    score(p) = k_case[j] * log(p) + (n_case[j] - k_case[j]) * log(1 - p)
+    push!(cv, (case_id = CASES[j].id, human_rate = k_case[j] / n_case[j],
+               p_fitted_values = p_fit, beta_fitted_values = f.beta,
+               v_full = f.values[:full_recovery], v_partial = f.values[:partial_recovery],
+               v_organ = f.values[:organ_failure],
+               p_hand_set = p_hand, beta_hand_set = BETA_GRID[jb],
+               heldout_ll_fitted_values = score(p_fit), heldout_ll_hand_set = score(p_hand)))
+end
+println("\nLeave-one-case-out CV: held-out log-likelihood  fitted values = ",
+        round(sum(cv.heldout_ll_fitted_values), digits = 2), ",  hand-set = ",
+        round(sum(cv.heldout_ll_hand_set), digits = 2))
+
+# ---------------------------------------------------------------------------
+# Per-participant β with outcome values fixed at the pooled fit
+# ---------------------------------------------------------------------------
+P_fit = [p_treat(fitted_cfg, c, b) for c in CASES, b in BETA_GRID]
+for pid in unique(participant)
+    f = best_fit(P_fit, findall(==(pid), participant))
+    push!(fits, (model = "fitted_values", level = "participant", participant_id = pid, f...))
+end
+
 # Model p(treat) for every case at every β on the grid, for plotting how
 # model–human agreement depends on β.
 sweep = DataFrame()
@@ -158,4 +247,11 @@ CSV.write(joinpath(ROOT, "results", "fitted_beta.csv"), fits)
 CSV.write(joinpath(ROOT, "results", "predictions.csv"), preds)
 CSV.write(joinpath(ROOT, "results", "beta_sweep.csv"), sweep)
 CSV.write(joinpath(ROOT, "results", "fitted_values.csv"), values_df)
-println("Wrote results/fitted_beta.csv, predictions.csv, beta_sweep.csv, fitted_values.csv")
+CSV.write(joinpath(ROOT, "results", "profile_likelihood.csv"), profiles)
+CSV.write(joinpath(ROOT, "results", "parameter_ci.csv"), profile_ci)
+CSV.write(joinpath(ROOT, "results", "beta0_test.csv"),
+          DataFrame(test = "LRT beta = 0 (values fitted)", loglik_full = best.loglik,
+                    loglik_beta0 = ll_beta0, chi2 = lrt, df = 1, p_value = p_beta0))
+CSV.write(joinpath(ROOT, "results", "cv_leave_one_case_out.csv"), cv)
+println("Wrote results/fitted_beta.csv, predictions.csv, beta_sweep.csv, fitted_values.csv,")
+println("      profile_likelihood.csv, parameter_ci.csv, beta0_test.csv, cv_leave_one_case_out.csv")
