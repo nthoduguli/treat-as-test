@@ -533,8 +533,6 @@ for xi, r in zip(xpos, counts.itertuples()):
     ax.text(xi, r.n + 0.15, f"{r.n}", ha="center", fontsize=9, color=INK)
 labels = [(f"≥ {b:g}" if b >= grid_max else f"{b:g}") + f"\ntreated {k}/4" for b, k in zip(counts.beta, counts.k)]
 ax.set_xticks(xpos, labels, fontsize=9)
-ax.text(0.98, 0.95, f"pooled fit: β = {beta_main:g}", transform=ax.transAxes, ha="right",
-        va="top", fontsize=8.5, color=MUTED)
 ax.set_ylim(0, counts.n.max() + 1.5)
 ax.set_xlabel("per-participant β  (steroid cases treated)")
 ax.set_ylabel("participants")
