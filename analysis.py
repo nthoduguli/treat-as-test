@@ -349,8 +349,6 @@ for dx, drug, color in [(-w / 2 - 0.01, "steroids", STEROIDS), (w / 2 + 0.01, "c
     ax.bar(x + dx, d.rate, w, color=color, label=drug)
     ax.errorbar(x + dx, d.rate, yerr=[d.rate - d.lo, d.hi - d.rate], fmt="none",
                 ecolor=INK, elinewidth=1, capsize=3)
-    for xi, (_, r) in zip(x + dx, d.iterrows()):
-        ax.text(xi, r.hi + 0.02, f"case {r.case}", ha="center", fontsize=7.5, color=MUTED)
 # Paired test per condition: exact McNemar on participants who chose
 # differently for the steroid and control case.
 wide = data.pivot_table(index="participant", columns=["urgent", "reversible", "drug"],
@@ -457,9 +455,6 @@ for drug, marker, color in [("steroids", "o", STEROIDS), ("control", "s", CONTRO
     d = m[m.drug == drug]
     ax.scatter(d.p_treat, d.rate, marker=marker, s=60, color=color, edgecolor="white",
                lw=1.5, label=drug, zorder=2)
-for _, r in m.iterrows():
-    ax.annotate(str(r.case), (r.p_treat, r.rate), xytext=(-7, 3), ha="right",
-                textcoords="offset points", fontsize=8, color=MUTED)
 identity_axes(ax, 0, 1.02)
 r_fit = np.corrcoef(m.p_treat, m.rate)[0, 1]
 r_hand = np.corrcoef(mh.p_treat, mh.rate)[0, 1]
