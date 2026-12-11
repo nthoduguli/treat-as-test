@@ -1,6 +1,6 @@
 # treat-as-test
 
-MIT 9.660 (Computational Cognitive Science) final project on **treat-as-test** decisions. In these decisions, a treatment helps under one hypothesis (autoimmune disease) and harms under another (infection), so giving it is also a diagnostic probe. Participants in a Qualtrics survey saw 8 cases that cross three factors: urgency (urgent / nonurgent), reversibility (reversible / irreversible), and drug (steroids, which are diagnostic, vs. a 50/50 control drug, which is not). For each case they chose whether to treat, saw an outcome, and then rated the diagnosis (1 = autoimmune … 7 = infection) and their confidence (1–7).
+MIT 9.660 (Computational Cognitive Science) final project on **treat-as-test** decisions. In these decisions, a treatment helps under one hypothesis (autoimmune disease) and harms under another (infection), so giving it is also a diagnostic probe. Participants in a Qualtrics survey saw 8 cases that cross three factors: urgency (urgent / nonurgent), reversibility (reversible / irreversible), and drug (steroids, which are diagnostic, vs. a 50/50 control drug, which is not). For each case they chose whether to treat, saw an outcome, and then rated the diagnosis (1 = autoimmune … 7 = infection) and their confidence (1–7). The confidence reports are not analyzed: confidence in a "both equally likely" diagnosis is ill-defined, as participants pointed out. Instead, the model's diagnosis certainty (1 = 50/50 … 7 = certain) is compared with the certainty implied by each participant's diagnosis rating, `1 + 2·|rating − 4|`.
 
 We model them as a Bayesian observer written in [Gen.jl](https://www.gen.dev/):
 
@@ -29,7 +29,6 @@ src/
 analysis.py                    # stats and figures from results/ + data/processed/
 results/
   predictions.csv              # per model × case: p(treat), diagnosis rating and certainty (1–7)
-  confidence_check.csv         # does the confidence response diverge from diagnosis certainty?
   fitted_beta.csv              # pooled and per-participant β, log-likelihood, AIC, BIC
   model_comparison.csv
   figures/
@@ -49,7 +48,7 @@ python analysis.py
 
 `reshape_long.py` keeps only finished responses and drops survey-preview (test) responses. It replaces the Qualtrics `ResponseId` with anonymous IDs (`P01`, `P02`, …) and adds each case's conditions and the outcome the participant saw (`outcome_seen`). If the export includes the randomized viewing order ("Export randomized viewing order" in Qualtrics), it also records each case's position.
 
-`fit.jl` and `analysis.py` read `data/processed/long.csv` by default. You can also pass a path as the first argument. The columns they use (`participant_id`, `case`, `treated`, `diag_slider`, `confidence`) are named in one place at the top of each script.
+`fit.jl` and `analysis.py` read `data/processed/long.csv` by default. You can also pass a path as the first argument. The columns they use (`participant_id`, `case`, `treated`, `diag_slider`) are named in one place at the top of each script.
 
 ## Data privacy
 

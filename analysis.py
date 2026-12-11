@@ -12,7 +12,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 ROOT = Path(__file__).parent
 RESULTS = ROOT / "results"
@@ -20,8 +19,10 @@ FIGS = RESULTS / "figures"
 
 # Long-format data written by src/reshape_long.py (same file as src/fit.jl).
 DATA_FILE = ROOT / "data" / "processed" / "long.csv"
+# The survey's confidence response is not analyzed: when the diagnosis is
+# "both equally likely", confidence in it is ill-defined (as participants noted).
 COL = dict(participant="participant_id", case="case", treat="treated",
-           diagnosis="diag_slider", confidence="confidence")
+           diagnosis="diag_slider")
 
 HUMAN, MODEL = "#257de0", "#f47230"   # blue = people, orange = model
 INK, MUTED = "#191919", "#666666"
@@ -182,23 +183,3 @@ if synthetic:
     print("*** SYNTHETIC DATA: pipeline test only ***")
 print(table.round(2).to_string(index=False))
 
-# ---------------------------------------------------------------------------
-# 6. Confidence check
-#    The confidence question has no analog in the model, so it is ignored
-#    unless it diverges significantly from the certainty implied by the
-#    diagnosis rating. Test: Wilcoxon signed-rank over participants' mean
-#    (confidence − diagnosis certainty), both on the 1–7 scale.
-# ---------------------------------------------------------------------------
-diff = (data.confidence - data.certainty).groupby(data.participant).mean()
-test = stats.wilcoxon(diff)
-rho = stats.spearmanr(data.confidence, data.certainty).statistic
-diverges = test.pvalue < 0.05
-pd.DataFrame([dict(mean_diff=diff.mean(), n_participants=len(diff),
-                   n_positive=int((diff > 0).sum()), wilcoxon_p=test.pvalue,
-                   spearman_rho=rho, diverges=diverges)]).to_csv(
-    RESULTS / "confidence_check.csv", index=False)
-print(f"\nConfidence vs. diagnosis certainty: mean difference {diff.mean():+.2f} "
-      f"({(diff > 0).sum()}/{len(diff)} participants > 0), Wilcoxon p = {test.pvalue:.4f}, "
-      f"Spearman rho = {rho:.2f}")
-print("-> confidence DIVERGES from diagnosis certainty; it cannot simply be ignored."
-      if diverges else "-> no significant divergence; confidence is ignored.")
