@@ -498,7 +498,7 @@ ax_r.text(curve.beta.min() + 0.6, ax_r.get_ylim()[0] + 0.01, "β < 0:\naverse to
           fontsize=8.5, color=MUTED, va="bottom")
 ax_ll.plot(best.beta, best.loglik, "o", color=INK, ms=6)
 lo, hi = ax_ll.get_ylim()
-ax_ll.annotate(f"fitted β = {beta_main:g}\n(max likelihood)", (best.beta, best.loglik),
+ax_ll.annotate(f"fitted β = {beta_main:g}", (best.beta, best.loglik),
                xytext=(best.beta + 2, lo + 0.3 * (hi - lo)), fontsize=8.5, color=INK,
                arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
 ax_r.legend(frameon=False, loc="upper right", fontsize=8.5)
