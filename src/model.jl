@@ -159,13 +159,7 @@ end
 # autoimmune", 4 = "both equally likely", 7 = "extremely likely infection"), so
 # P(infection) maps onto it linearly.
 rating(post) = 1 + 6 * post[2]
-
-# Diagnosis certainty: how far the posterior is from 50/50, scaled onto 1–7
-# (1 = equally likely … 7 = certain). Participants' diagnosis ratings are put
-# on the same scale in analysis.py: 1 + 2·|rating − 4|, i.e. the same formula
-# applied to P(infection) = (rating − 1)/6. The survey's separate confidence
-# question has no analog in the model and is not modeled.
-certainty(post) = 1 + 6 * abs(post[2] - post[1])
+# (The survey's confidence question has no analog in the model and is not modeled.)
 
 # Model predictions for one case `c` (a NamedTuple with drug, urgent,
 # reversible, outcome_T, outcome_N). Diagnosis uses the TRUE case features and
@@ -174,8 +168,7 @@ function predict(cfg, c, beta)
     post_T = diagnose(cfg, :treat,    c.drug, c.urgent, c.reversible, c.outcome_T)
     post_N = diagnose(cfg, :no_treat, c.drug, c.urgent, c.reversible, c.outcome_N)
     return (case_id = c.id, beta = beta, p_treat = p_treat(cfg, c, beta),
-            rating_T = rating(post_T), rating_N = rating(post_N),
-            cert_T = certainty(post_T), cert_N = certainty(post_N))
+            rating_T = rating(post_T), rating_N = rating(post_N))
 end
 
 # ---------------------------------------------------------------------------

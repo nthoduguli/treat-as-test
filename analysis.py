@@ -128,33 +128,27 @@ ax.legend(frameon=False)
 save(fig, "2_steroid_minus_control.png", synthetic)
 
 # ---------------------------------------------------------------------------
-# 3. Observed vs. predicted diagnosis rating and diagnosis certainty
-#    The model's prediction depends on which outcome the participant saw
-#    (treated -> outcome_T, not treated -> outcome_N). Participants' certainty
-#    is read off their diagnosis rating: 1 + 2·|rating − 4| (1 = equally likely,
-#    7 = certain), the same formula the model applies to its posterior.
+# 3. Observed vs. predicted diagnosis rating
+#    Both on the survey's 1–7 slider (1 = extremely likely autoimmune,
+#    4 = equally likely, 7 = extremely likely infection); the model's rating is
+#    1 + 6 · P(infection). Its prediction depends on which outcome the
+#    participant saw (treated -> outcome_T, not treated -> outcome_N).
 # ---------------------------------------------------------------------------
-data["certainty"] = 1 + 2 * (data.diagnosis - 4).abs()
-obs_rt = (data.groupby(["case", "treat"])[["diagnosis", "certainty"]].mean()
+obs_rt = (data.groupby(["case", "treat"])["diagnosis"].agg(["mean", "size"])
           .reset_index().merge(full, on="case"))
-treated = obs_rt.treat == 1
-obs_rt["pred_diagnosis"] = np.where(treated, obs_rt.rating_T, obs_rt.rating_N)
-obs_rt["pred_certainty"] = np.where(treated, obs_rt.cert_T, obs_rt.cert_N)
+obs_rt["predicted"] = np.where(obs_rt.treat == 1, obs_rt.rating_T, obs_rt.rating_N)
 
-fig, axes = plt.subplots(1, 2, figsize=(8, 4.4), layout="constrained")
-panels = [(axes[0], "diagnosis", "diagnosis (1 = autoimmune … 7 = infection)"),
-          (axes[1], "certainty", "diagnosis certainty (1 = 50/50 … 7 = certain)")]
-for ax, what, title in panels:
-    for t, marker, fill, lab in [(1, "o", HUMAN, "treated"), (0, "s", "white", "not treated")]:
-        d = obs_rt[obs_rt.treat == t]
-        ax.scatter(d[f"pred_{what}"], d[what], marker=marker, s=50, facecolor=fill,
-                   edgecolor=HUMAN, lw=1.5, label=lab, zorder=2)
-    identity_axes(ax, 0.8, 7.2)
-    ax.set_title(title, fontsize=10, color=INK)
-    ax.set_xlabel(f"full model {what}")
-    ax.set_ylabel(f"observed mean {what}")
-axes[0].legend(frameon=False, loc="upper left", fontsize=8)
-save(fig, "3_diagnosis_and_certainty.png", synthetic)
+fig, ax = plt.subplots(figsize=(4.6, 4.6), layout="constrained")
+for t, marker, fill, lab in [(1, "o", HUMAN, "treated"), (0, "s", "white", "not treated")]:
+    d = obs_rt[obs_rt.treat == t]
+    ax.scatter(d.predicted, d["mean"], marker=marker, s=50, facecolor=fill,
+               edgecolor=HUMAN, lw=1.5, label=lab, zorder=2)
+identity_axes(ax, 0.8, 7.2)
+ax.set_title("diagnosis (1 = autoimmune … 4 = equal … 7 = infection)", fontsize=10, color=INK)
+ax.set_xlabel("full model: 1 + 6 · P(infection)")
+ax.set_ylabel("observed mean diagnosis rating")
+ax.legend(frameon=False, loc="upper left", fontsize=8)
+save(fig, "3_diagnosis.png", synthetic)
 
 # ---------------------------------------------------------------------------
 # 4. Per-participant β (full model)

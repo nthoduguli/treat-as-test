@@ -1,6 +1,6 @@
 # treat-as-test
 
-MIT 9.660 (Computational Cognitive Science) final project on **treat-as-test** decisions. In these decisions, a treatment helps under one hypothesis (autoimmune disease) and harms under another (infection), so giving it is also a diagnostic probe. Participants in a Qualtrics survey saw 8 cases that cross three factors: urgency (urgent / nonurgent), reversibility (reversible / irreversible), and drug (steroids, which are diagnostic, vs. a 50/50 control drug, which is not). For each case they chose whether to treat, saw an outcome, and then rated the diagnosis (1 = autoimmune … 7 = infection) and their confidence (1–7). The confidence reports are not analyzed: confidence in a "both equally likely" diagnosis is ill-defined, as participants pointed out. Instead, the model's diagnosis certainty (1 = 50/50 … 7 = certain) is compared with the certainty implied by each participant's diagnosis rating, `1 + 2·|rating − 4|`.
+MIT 9.660 (Computational Cognitive Science) final project on **treat-as-test** decisions. In these decisions, a treatment helps under one hypothesis (autoimmune disease) and harms under another (infection), so giving it is also a diagnostic probe. Participants in a Qualtrics survey saw 8 cases that cross three factors: urgency (urgent / nonurgent), reversibility (reversible / irreversible), and drug (steroids, which are diagnostic, vs. a 50/50 control drug, which is not). For each case they chose whether to treat, saw an outcome, and then rated the diagnosis (1 = autoimmune … 7 = infection) and their confidence (1–7). The confidence reports are not analyzed: confidence in a "both equally likely" diagnosis is ill-defined, as participants pointed out. The model's diagnosis, P(infection), is put on the same 1–7 scale as the diagnosis slider (`1 + 6·P(infection)`) and compared with participants' ratings directly.
 
 We model them as a Bayesian observer written in [Gen.jl](https://www.gen.dev/):
 
@@ -28,7 +28,7 @@ src/
   reshape_long.py              # raw Qualtrics export -> data/processed/long.csv
 analysis.py                    # stats and figures from results/ + data/processed/
 results/
-  predictions.csv              # per model × case: p(treat), diagnosis rating and certainty (1–7)
+  predictions.csv              # per model × case: p(treat), predicted diagnosis rating (1–7) after each outcome
   fitted_beta.csv              # pooled and per-participant β, log-likelihood, AIC, BIC
   model_comparison.csv
   figures/
