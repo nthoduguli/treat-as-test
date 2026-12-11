@@ -116,15 +116,49 @@ def wrapped(ax, x, y, text, width, **kw):
     ax.text(x, y, textwrap.fill(text, width), va="top", ha="left", linespacing=1.4, **kw)
 
 
+def rich_wrapped(ax, x, y, segments, right, fontsize=10, linespacing=1.4):
+    """Word-wrapped text from (text, bold) segments, placed word by word
+    between x and `right` (axes data coordinates), starting at top y."""
+    renderer = ax.figure.canvas.get_renderer()
+    to_data = ax.transData.inverted()
+
+    def width(t):
+        bb = t.get_window_extent(renderer)
+        (x0, y0), (x1, y1) = to_data.transform([[bb.x0, bb.y0], [bb.x1, bb.y1]])
+        return x1 - x0, y1 - y0
+
+    probe = ax.text(0, 0, "Ag", fontsize=fontsize)
+    line_h = width(probe)[1] * linespacing
+    probe.set_text("a a")
+    w_aa = width(probe)[0]
+    probe.set_text("aa")
+    space = w_aa - width(probe)[0]
+    probe.remove()
+    cx, cy = x, y
+    for text, bold in segments:
+        for word in text.split():
+            if word[0] in ",.;:" and cx > x:  # punctuation attaches to the previous word
+                cx -= space
+            t = ax.text(cx, cy, word, fontsize=fontsize, color=INK, va="top", ha="left",
+                        fontweight="bold" if bold else "normal")
+            w = width(t)[0]
+            if cx > x and cx + w > right:  # wrap to the next line
+                cx, cy = x, cy - line_h
+                t.set_position((cx, cy))
+            cx += w + space
+
+
 fig = plt.figure(figsize=(12, 5.6))
 ax = fig.add_axes([0.03, 0.04, 0.455, 0.86])
 card(ax, "Case scenario and treatment choice")
 ax.text(0.05, 0.885, "urgent  ·  reversible  ·  steroids", fontsize=9, color=MUTED, va="top")
-wrapped(ax, 0.05, 0.82,
-        "The patient presents with a fever that doesn’t respond to over-the-counter "
-        "medications. You have access to steroids, which are known to treat autoimmune "
-        "disease but worsen infection. The effect of the steroids is reversible.",
-        70, fontsize=10, color=INK)
+# Case story with the survey's bolding (from survey/treat_as_test.qsf, case 1).
+rich_wrapped(ax, 0.05, 0.82,
+             [("The patient presents with a fever that", False), ("doesn’t respond", True),
+              ("to over-the-counter medications. You have access to", False), ("steroids", True),
+              (", which are known to treat autoimmune disease but worsen infection. The effect "
+               "of the steroids is", False), ("reversible", True), (".", False)],
+             right=0.95)
 img = ax.inset_axes([0.22, 0.24, 0.56, 0.42])
 img.imshow(plt.imread(ROOT / "survey" / "diagrams" / "diagram_steroids.png"))
 img.axis("off")
@@ -161,7 +195,7 @@ for x, label in zip(xs[[1, 3, 5]], ["extremely likely\nautoimmune disease",
     ax.text(x, ys + 0.1, label, ha="center", va="bottom", fontsize=8.5, color=MUTED)
 ax.add_patch(FancyBboxPatch((xs[3] - 0.008, ys - 0.035), 0.016, 0.07,
                             boxstyle="round,pad=0,rounding_size=0.006", fc="#cccccc", ec=MUTED))
-ax.text(0.5, 0.06, "slider starts at 4; participants then also rated confidence (1–7, not analyzed)",
+ax.text(0.5, 0.06, "slider starts at 4",
         ha="center", fontsize=8.5, color=MUTED, style="italic")
 panel_label(ax, "b", x=-0.03, y=1.02)
 save(fig, "fig1_task.png", synthetic)
