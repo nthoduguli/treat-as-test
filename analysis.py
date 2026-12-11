@@ -448,8 +448,8 @@ ax.invert_yaxis()
 ax.set_xlim(0.5, 7.5)
 ax.set_xticks(range(1, 8), ["1\nautoimmune", "2", "3", "4\nequally likely", "5", "6", "7\ninfection"])
 ax.set_xlabel("diagnosis rating")
-fig.legend(*ax.get_legend_handles_labels(), frameon=False, loc="outside lower center", ncol=2,
-           handlelength=1.2, columnspacing=1.2, handletextpad=0.4)
+fig.legend(*ax.get_legend_handles_labels(), frameon=False, loc="outside lower center", ncol=3,
+           handlelength=1.0, columnspacing=0.9, handletextpad=0.35, fontsize=6.3)
 fig_label(fig, "b")
 save(fig, "fig3b_diagnosis", synthetic)
 
