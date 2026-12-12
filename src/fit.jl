@@ -80,6 +80,18 @@ for name in sort(collect(keys(VARIANTS)))
     end
 end
 
+# β ablation of the main model: hand-set values with β fixed at 0 (no free
+# parameters, so k = 0).
+let P = [p_treat(VARIANTS[:full], c, b) for c in CASES, b in BETA_GRID]
+    j0 = findfirst(==(0), BETA_GRID)
+    ll0 = loglik_grid(P, eachindex(treated))[j0]
+    push!(fits, (model = "full_beta0", level = "pooled", participant_id = "", beta = 0.0,
+                 loglik = ll0, n_obs = length(treated), aic = -2ll0, bic = -2ll0))
+    for c in CASES
+        push!(preds, (model = "full_beta0", predict(VARIANTS[:full], c, 0.0)...))
+    end
+end
+
 # ---------------------------------------------------------------------------
 # Fitting the outcome values (full model)
 # ---------------------------------------------------------------------------

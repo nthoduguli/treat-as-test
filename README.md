@@ -7,7 +7,7 @@ We model them as a Bayesian observer written in [Gen.jl](https://www.gen.dev/):
 - **Diagnosis.** The model computes the exact posterior over the disease by enumerating both diseases and conditioning on the observed outcome.
 - **Decision.** Each action is scored as `U(a) = E[outcome value | a] + β · InfoGain(a)`, and `p(treat) = softmax(0.3 · U)`.
 
-β, the weight on information, is fitted to the treat choices. Three ablations are compared with the full model: one ignores urgency, one ignores reversibility, and one uses an unequal prior.
+β, the weight on information, is fitted to the treat choices. Four ablations are compared with the full model (hand-set V(o), β fitted): one ignores urgency, one ignores reversibility, one uses an unequal prior, and one fixes β = 0 (model `full_beta0`).
 
 ## Structure
 
@@ -44,7 +44,7 @@ results/
     fig3b_diagnosis            # column width diagnosis ratings vs. the Bayesian observer
     fig4a_fit                  # column width human vs. held-out (leave-one-case-out) model p(treat)
     fig4b_beta                 # column width log-likelihood as a function of β
-    fig4c_comparison           # column width ΔBIC across models and ablations
+    fig4c_comparison           # column width ΔBIC of each ablation vs. the main model
 ```
 
 ## Figures in LaTeX

@@ -559,27 +559,28 @@ ax.legend(frameon=False, loc="upper right", handlelength=1.5)
 fig_label(fig, "b")
 save(fig, "fig4b_beta", synthetic)
 
-# (c) model comparison: ΔBIC relative to the best model. Orange: hand-set V(o)
-# with β fitted (the main model and its ablations); gray: V(o) fitted.
-MODEL_LABELS = {"fitted_values": r"fitted $\beta$, $V(o)$",
-                "fitted_values_beta0": r"$\beta = 0$, fitted $V(o)$",
-                "full": r"hand-set $V(o)$, fitted $\beta$", "ignore_urgency": "ignore urgency",
-                "unequal_prior": "unequal prior", "ignore_reversibility": "ignore reversibility"}
+# (c) ablations of the main model (hand-set V(o), β fitted): ΔBIC of each
+# ablation relative to the main model. Positive = the ablation fits worse, so
+# the removed component helps explain the choices.
+# Thematic order: case features (urgency, reversibility), beliefs about the
+# disease (prior), then the value of information (β).
+ABLATIONS = {"ignore_urgency": "ignore urgency", "ignore_reversibility": "ignore reversibility",
+             "unequal_prior": "unequal prior", "full_beta0": r"$\beta = 0$"}
 cmp_ = fits[fits.level == "pooled"].set_index("model")
-dbic = (cmp_.bic - cmp_.bic.min()).loc[list(MODEL_LABELS)].sort_values()
-fig, ax = plt.subplots(figsize=(COL_W, 2.0), layout="constrained")
+dbic = (cmp_.bic.loc[list(ABLATIONS)] - cmp_.bic.loc[MAIN])
+fig, ax = plt.subplots(figsize=(COL_W, 1.85), layout="constrained")
 yy = np.arange(len(dbic))
-colors = [NEUTRAL if k.startswith("fitted_values") else MODEL for k in dbic.index]
-ax.barh(yy, dbic.values, 0.65, color=colors)
+ax.barh(yy, dbic.values, 0.6, color=MODEL)
+ax.axvline(0, color=INK, lw=0.7)
+pad = 0.02 * (dbic.max() - min(dbic.min(), 0))
 for yi, v in zip(yy, dbic.values):
-    ax.text(v + 1.5, yi, f"{v:.1f}", va="center", fontsize=6.5, color=INK)
-ax.set_yticks(yy, [MODEL_LABELS[k] for k in dbic.index])
+    ax.text(v + (pad if v >= 0 else -pad), yi, f"{v:+.1f}".replace("-", "−"), va="center",
+            ha="left" if v >= 0 else "right", fontsize=6.5, color=INK)
+ax.set_yticks(yy, [ABLATIONS[k] for k in dbic.index])
 ax.invert_yaxis()
-ax.set_xlim(0, dbic.max() * 1.15)
-ax.set_xlabel("ΔBIC (lower is better)")
-from matplotlib.patches import Patch
-ax.legend(handles=[Patch(color=MODEL, label=V_HAND), Patch(color=NEUTRAL, label=V_FIT)],
-          frameon=False, loc="upper right", handlelength=1.0)
+lo = min(dbic.min(), 0)
+ax.set_xlim(lo - 0.2 * (dbic.max() - lo), dbic.max() * 1.22)
+ax.set_xlabel("ΔBIC vs. main model\n(positive = ablation fits worse)")
 fig_label(fig, "c")
 save(fig, "fig4c_comparison", synthetic)
 
