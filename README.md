@@ -41,10 +41,10 @@ results/
     fig1_task                  # text width   task and setup (example case)
     fig2_model                 # text width   model diagram
     fig3_choices               # column width p(treat) per scenario, steroids vs. control, with model
-    fig4_diagnosis             # column width diagnosis ratings vs. the Bayesian observer
+    fig4_beta                  # column width log-likelihood as a function of β
     fig5_fit                   # column width human vs. held-out (leave-one-case-out) model p(treat)
-    fig6_beta                  # column width log-likelihood as a function of β
-    fig7_comparison            # column width ΔBIC of each ablation vs. the main model
+    fig6_comparison            # column width ΔBIC of each ablation vs. the main model
+    fig7_diagnosis             # column width diagnosis ratings vs. the Bayesian observer
 ```
 
 ## Figures in LaTeX

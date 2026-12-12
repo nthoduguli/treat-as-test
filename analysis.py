@@ -10,10 +10,10 @@ width 3.35 in), so include them at natural size, e.g. \includegraphics{fig3_choi
   fig1_task          text width    task and setup (one example case)
   fig2_model         text width    model diagram
   fig3_choices       column width  p(treat) per scenario, steroids vs. control, with model
-  fig4_diagnosis     column width  diagnosis ratings vs. the Bayesian observer
+  fig4_beta          column width  log-likelihood as a function of β
   fig5_fit           column width  human vs. held-out model p(treat)
-  fig6_beta          column width  log-likelihood as a function of β
-  fig7_comparison    column width  ablations of the main model (ΔBIC)
+  fig6_comparison    column width  ablations of the main model (ΔBIC)
+  fig7_diagnosis     column width  diagnosis ratings vs. the Bayesian observer
 plus results/human_stats.csv and results/model_comparison.csv.
 """
 import sys
@@ -101,7 +101,7 @@ sweep = pd.read_csv(RESULTS / "beta_sweep.csv").rename(columns={"case_id": "case
 FIGS.mkdir(parents=True, exist_ok=True)
 
 # Main model: prespecified outcome values V(o) with β fitted ("full"). The model
-# with V(o) fitted jointly ("fitted_values") is kept as a comparison in Fig 6.
+# with V(o) fitted jointly ("fitted_values") is kept as a comparison in Fig 4.
 MAIN, FIT = "full", "fitted_values"
 main = preds[preds.model == MAIN].merge(cases, on="case")
 fitv = preds[preds.model == FIT].merge(cases, on="case")
@@ -355,7 +355,7 @@ for b, lab in [(decide, "belief $P(d)$"), (outcome, "true $d$"), (diagnose, "pri
 save(fig, "fig2_model", synthetic)
 
 # ---------------------------------------------------------------------------
-# Figures 3–4: human results
+# Human results: Figure 3 (choices) and Figure 7 (diagnosis ratings)
 # ---------------------------------------------------------------------------
 def stars(p):
     return "***" if p < 0.001 else "**" if p < 0.01 else "*" if p < 0.05 else "ns"
@@ -373,7 +373,7 @@ def sig_bracket(ax, x0, x1, y, p, fontsize=7, tick=0.0):
 ERR = dict(ecolor=INK, elinewidth=0.7, capsize=2, capthick=0.7)
 
 # Figure 3: p(treat) per scenario: steroids vs. control side by side in each condition
-fig, ax = plt.subplots(figsize=(COL_W, 2.45), layout="constrained")
+fig, ax = plt.subplots(figsize=(COL_W, 2.65), layout="constrained")
 x = np.arange(len(CONDS))
 w = 0.38
 model_p = main.set_index("case").p_treat
@@ -396,13 +396,14 @@ for xi, (u, r_), label in zip(x, CONDS, COND_LABELS):
                              level1="steroids", p_treat_level0=c_.mean(), p_treat_level1=s_.mean(),
                              mean_diff=s_.mean() - c_.mean(), n_participants=len(s_),
                              test="McNemar exact", p_value=p))
+    sig_bracket(ax, xi - w - 0.01, xi + w + 0.01, 1.32, p)
 # Between-condition brackets (both drugs pooled): per participant, the treat
 # rate in each condition (mean of its steroid and control case), compared with
 # a Wilcoxon signed-rank test on the paired differences.
 cond_rate = data.groupby(["participant", "urgent", "reversible"]).treat.mean().unstack(["urgent", "reversible"])
 condition_rows = []
-for (ca, cb), y, factor in [(((False, True), (False, False)), 1.07, "reversibility | nonurgent"),
-                            (((False, True), (True, True)), 1.19, "urgency | reversible")]:
+for (ca, cb), y, factor in [(((False, True), (False, False)), 1.06, "reversibility | nonurgent"),
+                            (((False, True), (True, True)), 1.18, "urgency | reversible")]:
     diff = cond_rate[ca] - cond_rate[cb]
     p = stats.wilcoxon(diff).pvalue if (diff != 0).any() else 1.0
     ia, ib = CONDS.index(ca), CONDS.index(cb)
@@ -413,14 +414,14 @@ for (ca, cb), y, factor in [(((False, True), (False, False)), 1.07, "reversibili
                                mean_diff=diff.mean(), n_participants=len(diff),
                                test="Wilcoxon signed-rank", p_value=p))
 ax.set_xticks(x, COND_LABELS)
-ax.set_ylim(0, 1.29)
+ax.set_ylim(0, 1.43)
 ax.set_yticks(np.linspace(0, 1, 6))
 ax.set_ylabel("p(treat)")
 ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3,
           handlelength=1.2, columnspacing=1.2, handletextpad=0.4)
 save(fig, "fig3_choices", synthetic)
 
-# Figure 4: diagnosis ratings, grouped by the outcome participants saw. Horizontal so
+# Figure 7: diagnosis ratings, grouped by the outcome participants saw. Horizontal so
 # the group labels fit a single column.
 DIAG_GROUPS = [  # (label, selector, color)
     ("steroids → improved", (data.drug == "steroids") & (data.treat == 1) & (data.outcome_seen == "improve"), STEROIDS),
@@ -454,7 +455,7 @@ ax.set_xticks(range(1, 8), ["1\nautoimmune", "2", "3", "4\nequally likely", "5",
 ax.set_xlabel("diagnosis rating")
 fig.legend(*ax.get_legend_handles_labels(), frameon=False, loc="outside lower center", ncol=3,
            handlelength=1.0, columnspacing=0.9, handletextpad=0.35, fontsize=6.3)
-save(fig, "fig4_diagnosis", synthetic)
+save(fig, "fig7_diagnosis", synthetic)
 
 # Main effects on p(treat), per-participant marginal rates (reported in human_stats.csv).
 FACTORS = [("urgency", "urgent", ["nonurgent", "urgent"]),
@@ -489,7 +490,7 @@ for name, diff, l0, l1, r0, r1 in [
 pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows + condition_rows[1:]).to_csv(RESULTS / "human_stats.csv", index=False)
 
 # ---------------------------------------------------------------------------
-# Figures 5–7: model vs. humans
+# Figures 4–6: model vs. humans (treatment choices)
 # ---------------------------------------------------------------------------
 V_HAND, V_FIT = r"prespecified $V(o)$", r"fitted $V(o)$"
 
@@ -531,7 +532,7 @@ ax.set_ylabel("human p(treat)")
 ax.legend(frameon=False, loc="upper left", handletextpad=0.3)
 save(fig, "fig5_fit", synthetic)
 
-# Figure 6: log-likelihood of the choices as a function of β, outcome values held
+# Figure 4: log-likelihood of the choices as a function of β, outcome values held
 # at their fitted (or prespecified) values
 y = data.treat.to_numpy()
 def sweep_curve(model):
@@ -557,9 +558,9 @@ ax.annotate(rf"fitted $\beta$ = {beta_main:g}".replace("-", "−"), (best.beta, 
 ax.set_xlabel("β (weight on information gain)")
 ax.set_ylabel("log-likelihood of choices")
 ax.legend(frameon=False, loc="upper right", handlelength=1.5)
-save(fig, "fig6_beta", synthetic)
+save(fig, "fig4_beta", synthetic)
 
-# Figure 7: ablations of the main model (prespecified V(o), β fitted): ΔBIC of each
+# Figure 6: ablations of the main model (prespecified V(o), β fitted): ΔBIC of each
 # ablation relative to the main model. Positive = the ablation fits worse, so
 # the removed component helps explain the choices.
 # Thematic order: case features (urgency, reversibility), beliefs about the
@@ -581,7 +582,7 @@ ax.invert_yaxis()
 lo = min(dbic.min(), 0)
 ax.set_xlim(lo - 0.2 * (dbic.max() - lo), dbic.max() * 1.22)
 ax.set_xlabel("ΔBIC vs. main model\n(positive = ablation fits worse)")
-save(fig, "fig7_comparison", synthetic)
+save(fig, "fig6_comparison", synthetic)
 
 # ---------------------------------------------------------------------------
 # Tables
