@@ -202,7 +202,6 @@ for y, label, chosen in [(0.162, "Yes, administer the steroids", True),
             mec=STEROIDS if chosen else MUTED)
     ax.text(0.13, y, label, va="center", fontsize=7, color=INK,
             fontweight="bold" if chosen else "normal")
-panel_label(ax, "a", x=-0.025, y=1.015)
 
 ax = fig.add_axes([0.51, 0.02, 0.465, 0.9])
 card(ax, "Observed outcome and diagnosis")
@@ -228,7 +227,6 @@ for x, label in zip(xs[[1, 3, 5]], ["extremely likely\nautoimmune disease",
     ax.text(x, ys + 0.105, label, ha="center", va="bottom", fontsize=6, color=MUTED)
 ax.add_patch(FancyBboxPatch((xs[3] - 0.008, ys - 0.035), 0.016, 0.07,
                             boxstyle="round,pad=0,rounding_size=0.006", fc="#cccccc", ec=MUTED, lw=0.6))
-panel_label(ax, "b", x=-0.025, y=1.015)
 save(fig, "fig1_task", synthetic)
 
 # ---------------------------------------------------------------------------
