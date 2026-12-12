@@ -113,13 +113,13 @@ fits = pd.read_csv(RESULTS / "fitted_beta.csv")
 sweep = pd.read_csv(RESULTS / "beta_sweep.csv").rename(columns={"case_id": "case"})
 FIGS.mkdir(parents=True, exist_ok=True)
 
-# Main model: β and the outcome values V(o) fitted jointly ("fitted_values").
-# The hand-set-values model ("full") is kept as a comparison in Fig 4.
-MAIN, HAND = "fitted_values", "full"
+# Main model: hand-set outcome values V(o) with β fitted ("full"). The model
+# with V(o) fitted jointly ("fitted_values") is kept as a comparison in Fig 4.
+MAIN, FIT = "full", "fitted_values"
 main = preds[preds.model == MAIN].merge(cases, on="case")
-hand = preds[preds.model == HAND].merge(cases, on="case")
-beta_main, beta_hand = main.beta.iloc[0], hand.beta.iloc[0]
-vals = pd.read_csv(RESULTS / "fitted_values.csv").set_index("outcome").fitted
+fitv = preds[preds.model == FIT].merge(cases, on="case")
+beta_main = main.beta.iloc[0]
+vals = pd.read_csv(RESULTS / "fitted_values.csv").set_index("outcome").hand_set
 def fmt_v(o):
     v = vals[o]
     return f"+{v:g}" if v > 0 else ("0" if v == 0 else f"−{-v:g}")
@@ -325,7 +325,7 @@ decide = box(cols[0][0], MID_B, cols[0][1], MID_H, "2  Decide whether to treat",
              [(r"$U(a) = \mathrm{E}_{d\sim P(d)}[\,V(o)\mid a\,] + \beta\,\mathrm{IG}(a)$", plain),
               (r"$\mathrm{IG}(a) = H[P(d)] - \mathrm{E}_{o\mid a}\,H[P(d\mid a,o)]$", plain),
               (r"$P(a) = \mathrm{softmax}(\tau\,U(a)),\ \ \tau = 0.3$", plain),
-              (r"$a \in$ {treat, no treat};  $\beta$, $V(o)$ fitted", small),
+              (r"$a \in$ {treat, no treat};  $\beta$ fitted", small),
               ([(rf"$V(o)$: improve {fmt_v('improve')},", None), (f" same {fmt_v('same')}", URG), (",", None)], small),
               ([(f"full recovery {fmt_v('full_recovery')}", REV), (",", None),
                 (f" partial recovery {fmt_v('partial_recovery')}", REV), (",", None)], small),
@@ -395,7 +395,7 @@ for k, (dx, drug, color) in enumerate([(-w / 2 - 0.01, "steroids", STEROIDS), (w
     ax.bar(x + dx, d.rate, w, color=color, label=drug)
     ax.errorbar(x + dx, d.rate, yerr=[d.rate - d.lo, d.hi - d.rate], fmt="none", **ERR)
     ax.scatter(x + dx, model_p.loc[d.case], marker="D", s=16, color=MODEL, edgecolor="white",
-               lw=0.7, zorder=5, label=r"model (fitted $\beta$, $V(o)$)" if k == 0 else None)
+               lw=0.7, zorder=5, label=r"model (hand-set $V(o)$)" if k == 0 else None)
 # Paired test per condition: exact McNemar on participants who chose
 # differently for the steroid and control case.
 wide = data.pivot_table(index="participant", columns=["urgent", "reversible", "drug"],
@@ -491,30 +491,40 @@ pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows).to_csv(RESULTS / "huma
 # ---------------------------------------------------------------------------
 # Figure 4: model vs. humans
 # ---------------------------------------------------------------------------
-V_FIT, V_HAND = r"fitted $\beta$, $V(o)$", r"hand-set $V(o)$"
+V_HAND, V_FIT = r"hand-set $V(o)$", r"fitted $V(o)$"
 
-# (a) human vs. held-out model p(treat). Each case is predicted by the model
-# refit to the other 7 cases (leave-one-case-out), so r is not inflated by
-# fitting 4 parameters to 8 points.
+# (a) human vs. held-out model p(treat), hand-set V(o) only. With β fitted,
+# each case is predicted by the model refit to the other 7 cases
+# (leave-one-case-out). With β = 0 the model has no free parameters, so its
+# held-out predictions are just its predictions.
 cv = pd.read_csv(RESULTS / "cv_leave_one_case_out.csv").rename(columns={"case_id": "case"})
-m = cv.merge(per_case[["case", "rate", "drug"]], on="case")
-r_cv = {k: np.corrcoef(m[k], m.rate)[0, 1] for k in ["p_fitted_values", "p_beta0", "p_hand_set"]}
+hand_b0 = sweep[(sweep.model == MAIN) & (sweep.beta == 0)][["case", "p_treat"]]
+m = (cv.merge(per_case[["case", "rate", "drug"]], on="case")
+       .merge(hand_b0.rename(columns={"p_treat": "p_hand_beta0"}), on="case"))
+r_cv = {k: np.corrcoef(m[k], m.rate)[0, 1] for k in ["p_hand_set", "p_hand_beta0"]}
+V_HAND_FIT, V_HAND_B0 = rf"fitted $\beta$, {V_HAND}", rf"$\beta = 0$, {V_HAND}"
 fig, ax = plt.subplots(figsize=(COL_W, 3.15), layout="constrained")
 for _, r in m.iterrows():
-    ax.plot([r.p_hand_set, r.p_fitted_values], [r.rate, r.rate], color=NEUTRAL, lw=0.6, zorder=1)
+    ax.plot([r.p_hand_beta0, r.p_hand_set], [r.rate, r.rate], color=NEUTRAL, lw=0.6, zorder=1)
 ax.scatter(m.p_hand_set, m.rate, marker="o", s=16, facecolor="white", edgecolor=NEUTRAL,
-           lw=0.8, label=V_HAND, zorder=1.5)
+           lw=0.8, label=V_HAND_FIT, zorder=1.5)
 for drug, marker, color in [("steroids", "o", STEROIDS), ("control", "s", CONTROL)]:
     d = m[m.drug == drug]
-    ax.scatter(d.p_fitted_values, d.rate, marker=marker, s=24, color=color, edgecolor="white",
-               lw=0.8, label=f"{drug} ({V_FIT})", zorder=2)
+    ax.scatter(d.p_hand_beta0, d.rate, marker=marker, s=24, color=color, edgecolor="white",
+               lw=0.8, label=f"{drug} ({V_HAND_B0})", zorder=2)
+# Case numbers beside the filled (β = 0) points; offsets in points avoid overlaps.
+CASE_OFFSET = {1: (0, 5), 3: (0, 5), 5: (-6, -3), 7: (0, 5)}
+for _, r in m.iterrows():
+    dx, dy = CASE_OFFSET.get(r.case, (5, 0))
+    ax.annotate(str(r.case), (r.p_hand_beta0, r.rate), xytext=(dx, dy), textcoords="offset points",
+                fontsize=6.5, color=MUTED, ha="center" if dx == 0 else ("left" if dx > 0 else "right"),
+                va="bottom" if dy > 0 else ("top" if dy < 0 else "center"))
 identity_axes(ax, 0, 1.02)
 ax.lines[-1].set_linewidth(0.7)
-for k, (key, lab) in enumerate([("p_fitted_values", V_FIT), ("p_beta0", r"$\beta = 0$, fitted $V(o)$"),
-                                ("p_hand_set", V_HAND)]):
-    ax.text(0.97, 0.04 + 0.065 * (2 - k), f"{lab}:  r = {r_cv[key]:.2f}", transform=ax.transAxes,
-            ha="right", fontsize=6.5, color=INK if k == 0 else MUTED)
-ax.text(0.97, 0.04 + 0.065 * 3, "held-out r", transform=ax.transAxes, ha="right", fontsize=6.5,
+for k, (key, lab) in enumerate([("p_hand_set", V_HAND_FIT), ("p_hand_beta0", V_HAND_B0)]):
+    ax.text(0.97, 0.04 + 0.065 * (1 - k), f"{lab}:  r = {r_cv[key]:.2f}", transform=ax.transAxes,
+            ha="right", fontsize=6.5, color=INK)
+ax.text(0.97, 0.04 + 0.065 * 2, "held-out r", transform=ax.transAxes, ha="right", fontsize=6.5,
         color=INK, fontweight="bold")
 ax.set_xlabel("model p(treat), held out (leave-one-case-out)")
 ax.set_ylabel("human p(treat)")
@@ -531,18 +541,18 @@ def sweep_curve(model):
         p_resp = g.set_index("case").p_treat.loc[data.case].to_numpy()
         rows.append(dict(beta=b, loglik=np.sum(np.where(y == 1, np.log(p_resp), np.log(1 - p_resp)))))
     return pd.DataFrame(rows)
-curve, curve_hand = sweep_curve(MAIN), sweep_curve(HAND)
+curve, curve_fit = sweep_curve(MAIN), sweep_curve(FIT)
 best = curve.loc[curve.loglik.idxmax()]
 fig, ax = plt.subplots(figsize=(COL_W, 2.2), layout="constrained")
 ax.axvspan(curve.beta.min(), 0, color="#efefef", zorder=0, lw=0)
-ax.plot(curve_hand.beta, curve_hand.loglik, color=NEUTRAL, lw=1.0, label=V_HAND)
-ax.plot(curve.beta, curve.loglik, color=MODEL, lw=1.5, label=r"fitted $V(o)$")
+ax.plot(curve_fit.beta, curve_fit.loglik, color=NEUTRAL, lw=1.0, label=V_FIT)
+ax.plot(curve.beta, curve.loglik, color=MODEL, lw=1.5, label=V_HAND)
 ax.axvline(beta_main, color=INK, lw=0.7, ls="--")
 ax.plot(best.beta, best.loglik, "o", color=INK, ms=3.5)
 lo, hi = ax.get_ylim()
 ax.text(curve.beta.min() + 0.8, lo + 0.03 * (hi - lo), "β < 0:\naverse to treat-as-test action",
         fontsize=6.5, color=MUTED, va="bottom")
-ax.annotate(rf"fitted $\beta$ = {beta_main:g}", (best.beta, best.loglik),
+ax.annotate(rf"fitted $\beta$ = {beta_main:g}".replace("-", "−"), (best.beta, best.loglik),
             xytext=(best.beta + 2.5, lo + 0.45 * (hi - lo)), fontsize=6.5, color=INK,
             arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6))
 ax.set_xlabel("β (weight on information gain)")
@@ -551,17 +561,17 @@ ax.legend(frameon=False, loc="upper right", handlelength=1.5)
 fig_label(fig, "b")
 save(fig, "fig4b_beta", synthetic)
 
-# (c) model comparison: ΔBIC relative to the best model. Gray: hand-set V(o)
-# with β fitted (the full model and its ablations); orange: V(o) fitted.
+# (c) model comparison: ΔBIC relative to the best model. Orange: hand-set V(o)
+# with β fitted (the main model and its ablations); gray: V(o) fitted.
 MODEL_LABELS = {"fitted_values": r"fitted $\beta$, $V(o)$",
                 "fitted_values_beta0": r"$\beta = 0$, fitted $V(o)$",
-                "full": r"full (fitted $\beta$)", "ignore_urgency": "ignore urgency",
+                "full": r"hand-set $V(o)$, fitted $\beta$", "ignore_urgency": "ignore urgency",
                 "unequal_prior": "unequal prior", "ignore_reversibility": "ignore reversibility"}
 cmp_ = fits[fits.level == "pooled"].set_index("model")
 dbic = (cmp_.bic - cmp_.bic.min()).loc[list(MODEL_LABELS)].sort_values()
 fig, ax = plt.subplots(figsize=(COL_W, 2.0), layout="constrained")
 yy = np.arange(len(dbic))
-colors = [MODEL if k.startswith("fitted_values") else NEUTRAL for k in dbic.index]
+colors = [NEUTRAL if k.startswith("fitted_values") else MODEL for k in dbic.index]
 ax.barh(yy, dbic.values, 0.65, color=colors)
 for yi, v in zip(yy, dbic.values):
     ax.text(v + 1.5, yi, f"{v:.1f}", va="center", fontsize=6.5, color=INK)
@@ -570,7 +580,7 @@ ax.invert_yaxis()
 ax.set_xlim(0, dbic.max() * 1.15)
 ax.set_xlabel("ΔBIC (lower is better)")
 from matplotlib.patches import Patch
-ax.legend(handles=[Patch(color=MODEL, label=r"fitted $V(o)$"), Patch(color=NEUTRAL, label=V_HAND)],
+ax.legend(handles=[Patch(color=MODEL, label=V_HAND), Patch(color=NEUTRAL, label=V_FIT)],
           frameon=False, loc="upper right", handlelength=1.0)
 fig_label(fig, "c")
 save(fig, "fig4c_comparison", synthetic)
