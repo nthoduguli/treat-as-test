@@ -555,6 +555,12 @@ ax.text(curve.beta.min() + 0.8, lo + 0.03 * (hi - lo), "β < 0:\naverse to treat
 ax.annotate(rf"fitted $\beta$ = {beta_main:g}".replace("-", "−"), (best.beta, best.loglik),
             xytext=(best.beta + 2.5, lo + 0.45 * (hi - lo)), fontsize=6.5, color=INK,
             arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6))
+# Fitted β under the fitted V(o) (peak of the gray curve).
+best_fit = curve_fit.loc[curve_fit.loglik.idxmax()]
+ax.plot(best_fit.beta, best_fit.loglik, "o", color=NEUTRAL, ms=3.5, zorder=3)
+ax.annotate(rf"fitted $\beta$ = {best_fit.beta:g}".replace("-", "−"), (best_fit.beta, best_fit.loglik),
+            xytext=(-12, best_fit.loglik - 0.02 * (hi - lo)), ha="right", va="center",
+            fontsize=6.5, color=MUTED, arrowprops=dict(arrowstyle="-", color=NEUTRAL, lw=0.6))
 ax.set_xlabel("β (weight on information gain)")
 ax.set_ylabel("log-likelihood of choices")
 ax.legend(frameon=False, loc="upper right", handlelength=1.5)
