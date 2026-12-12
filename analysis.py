@@ -374,9 +374,11 @@ def stars(p):
     return "***" if p < 0.001 else "**" if p < 0.01 else "*" if p < 0.05 else "ns"
 
 
-def sig_bracket(ax, x0, x1, y, p, fontsize=7):
-    """Horizontal bar from x0 to x1 at height y with the significance mark just above it."""
-    ax.plot([x0, x1], [y, y], color=INK, lw=0.7, solid_capstyle="butt", zorder=3)
+def sig_bracket(ax, x0, x1, y, p, fontsize=7, tick=0.0):
+    """Horizontal bar from x0 to x1 at height y with the significance mark just above it.
+    `tick` > 0 adds short downward ends (for brackets spanning groups)."""
+    ax.plot([x0, x0, x1, x1], [y - tick, y, y, y - tick], color=INK, lw=0.7,
+            solid_capstyle="butt", zorder=3)
     ax.text((x0 + x1) / 2, y + 0.005, stars(p), ha="center", va="bottom", fontsize=fontsize,
             color=INK, zorder=4)
 
@@ -384,7 +386,7 @@ def sig_bracket(ax, x0, x1, y, p, fontsize=7):
 ERR = dict(ecolor=INK, elinewidth=0.7, capsize=2, capthick=0.7)
 
 # (a) p(treat) per scenario: steroids vs. control side by side in each condition
-fig, ax = plt.subplots(figsize=(COL_W, 2.3), layout="constrained")
+fig, ax = plt.subplots(figsize=(COL_W, 2.45), layout="constrained")
 x = np.arange(len(CONDS))
 w = 0.38
 model_p = main.set_index("case").p_treat
@@ -407,9 +409,24 @@ for xi, (u, r_), label in zip(x, CONDS, COND_LABELS):
                              level1="steroids", p_treat_level0=c_.mean(), p_treat_level1=s_.mean(),
                              mean_diff=s_.mean() - c_.mean(), n_participants=len(s_),
                              test="McNemar exact", p_value=p))
-    sig_bracket(ax, xi - w - 0.01, xi + w + 0.01, 1.07, p)
+# Between-condition brackets (both drugs pooled): per participant, the treat
+# rate in each condition (mean of its steroid and control case), compared with
+# a Wilcoxon signed-rank test on the paired differences.
+cond_rate = data.groupby(["participant", "urgent", "reversible"]).treat.mean().unstack(["urgent", "reversible"])
+condition_rows = []
+for (ca, cb), y, factor in [(((False, True), (False, False)), 1.07, "reversibility | nonurgent"),
+                            (((False, True), (True, True)), 1.19, "urgency | reversible")]:
+    diff = cond_rate[ca] - cond_rate[cb]
+    p = stats.wilcoxon(diff).pvalue if (diff != 0).any() else 1.0
+    ia, ib = CONDS.index(ca), CONDS.index(cb)
+    sig_bracket(ax, x[ia], x[ib], y, p, tick=0.025)
+    condition_rows.append(dict(factor=factor, level0=COND_LABELS[ib].replace("\n", " "),
+                               level1=COND_LABELS[ia].replace("\n", " "),
+                               p_treat_level0=cond_rate[cb].mean(), p_treat_level1=cond_rate[ca].mean(),
+                               mean_diff=diff.mean(), n_participants=len(diff),
+                               test="Wilcoxon signed-rank", p_value=p))
 ax.set_xticks(x, COND_LABELS)
-ax.set_ylim(0, 1.17)
+ax.set_ylim(0, 1.29)
 ax.set_yticks(np.linspace(0, 1, 6))
 ax.set_ylabel("p(treat)")
 ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3,
@@ -484,7 +501,7 @@ for name, diff, l0, l1, r0, r1 in [
     interaction_rows.append(dict(factor=name, level0=l0, level1=l1, p_treat_level0=r0.mean(),
                                  p_treat_level1=r1.mean(), mean_diff=diff.mean(),
                                  n_participants=len(diff), test="Wilcoxon signed-rank", p_value=p))
-pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows).to_csv(RESULTS / "human_stats.csv", index=False)
+pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows + condition_rows[1:]).to_csv(RESULTS / "human_stats.csv", index=False)
 
 # ---------------------------------------------------------------------------
 # Figure 4: model vs. humans
@@ -588,7 +605,7 @@ save(fig, "fig4c_comparison", synthetic)
 # Tables
 # ---------------------------------------------------------------------------
 print("\nHuman effects on p(treat)")
-print(pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows).round(3).to_string(index=False))
+print(pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows + condition_rows[1:]).round(3).to_string(index=False))
 
 table = (fits[fits.level == "pooled"][["model", "beta", "loglik", "n_obs", "aic", "bic"]]
          .sort_values("aic").reset_index(drop=True))
