@@ -7,7 +7,7 @@ We model them as a Bayesian observer written in [Gen.jl](https://www.gen.dev/):
 - **Diagnosis.** The model computes the exact posterior over the disease by enumerating both diseases and conditioning on the observed outcome.
 - **Decision.** Each action is scored as `U(a) = E[outcome value | a] + β · InfoGain(a)`, and `p(treat) = softmax(0.3 · U)`.
 
-β, the weight on information, is fitted to the treat choices. Four ablations are compared with the full model (hand-set V(o), β fitted): one ignores urgency, one ignores reversibility, one uses an unequal prior, and one fixes β = 0 (model `full_beta0`).
+β, the weight on information, is fitted to the treat choices. The outcome values V(o) are either prespecified (model `full`) or fitted jointly with β (model `fitted_values`, with V(improve) = +4 and V(same) = 0 fixed). Four ablations are compared with each: one ignores urgency, one ignores reversibility, two use an unequal prior (0.7 on infection, or 0.7 on autoimmune disease), and one fixes β = 0. The fitted-V(o) ablations (`fitted_values_*`) refit β and the values; an outcome the ablated agent never expects (organ failure when ignoring urgency, partial recovery when ignoring reversibility) is unidentified and not counted as a parameter.
 
 ## Structure
 
@@ -29,7 +29,7 @@ results/
   fitted_beta.csv              # pooled and per-participant β (grid −30…30), log-likelihood, AIC, BIC
   predictions.csv              # per model × case at the fitted β: p(treat), predicted diagnosis rating (1–7)
   beta_sweep.csv               # per model × case: p(treat) at every β on the grid
-  fitted_values.csv            # outcome values fitted jointly with β (model "fitted_values") vs. hand-set
+  fitted_values.csv            # prespecified (hand_set) vs. fitted outcome values, incl. each fitted-V(o) ablation
   parameter_ci.csv             # profile-likelihood 95% CIs for β and the fitted values
   profile_likelihood.csv       # the profile log-likelihood curves behind those CIs
   beta0_test.csv               # likelihood-ratio test of β = 0 (values fitted)
@@ -42,8 +42,8 @@ results/
     fig2_model                 # text width   model diagram
     fig3_choices               # column width p(treat) per scenario, steroids vs. control, with model
     fig4_beta                  # column width log-likelihood as a function of β
-    fig5_fit                   # column width human vs. held-out (leave-one-case-out) model p(treat)
-    fig6_comparison            # column width ΔBIC of each ablation vs. the main model
+    fig5_fit                   # column width human vs. held-out model p(treat); r for all four β × V(o) combinations
+    fig6_comparison            # column width ΔBIC of each ablation vs. fitted β, fitted V(o)
     fig7_diagnosis             # column width diagnosis ratings vs. the Bayesian observer
 ```
 

@@ -110,12 +110,21 @@ const VALUE_GRID = Dict(:full_recovery    => -20.0:1.0:4.0,
                         :partial_recovery => -30.0:1.0:0.0,
                         :organ_failure    => -30.0:1.0:0.0)
 
+# Per-case Δq (8 × outcomes) and ΔIG (8) under a model config, using the
+# agent's *believed* urgency/reversibility (where the ablations act, as in
+# `utility`).
+function case_terms(cfg)
+    u(c) = believed_urgent(cfg, c.urgent)
+    r(c) = believed_reversible(cfg, c.reversible)
+    q(a, c) = sum(cfg.prior[i] .* outcome_probs(cfg, a, c.drug, u(c), r(c), d)
+                  for (i, d) in enumerate(DISEASES))
+    dq  = [q(:treat, c)[k] - q(:no_treat, c)[k] for c in CASES, k in eachindex(OUTCOMES)]
+    dig = [info_gain(cfg, :treat, c.drug, u(c), r(c)) - info_gain(cfg, :no_treat, c.drug, u(c), r(c))
+           for c in CASES]
+    return dq, dig
+end
 full_cfg = VARIANTS[:full]
-q(a, c) = sum(full_cfg.prior[i] .* outcome_probs(full_cfg, a, c.drug, c.urgent, c.reversible, d)
-              for (i, d) in enumerate(DISEASES))
-Δq  = [q(:treat, c)[k] - q(:no_treat, c)[k] for c in CASES, k in eachindex(OUTCOMES)]
-ΔIG = [info_gain(full_cfg, :treat, c.drug, c.urgent, c.reversible) -
-       info_gain(full_cfg, :no_treat, c.drug, c.urgent, c.reversible) for c in CASES]
+Δq, ΔIG = case_terms(full_cfg)
 n_case = [count(==(j), case_idx) for j in eachindex(CASES)]
 k_case = [count(i -> case_idx[i] == j && treated[i], eachindex(treated)) for j in eachindex(CASES)]
 
@@ -124,7 +133,7 @@ values_vec(vf, vp, vo) = [OUTCOME_VALUE[:improve], OUTCOME_VALUE[:same], vf, vp,
 
 # Log-likelihood at every (V_full, V_partial, V_organ, β) on the grid, given
 # per-case treat counts k out of n. Cases with n = 0 drop out (used for CV).
-function value_grid_ll(k, n)
+function value_grid_ll(k, n; Δq = Δq, ΔIG = ΔIG)
     LL = Array{Float64}(undef, length(VF), length(VP), length(VO), length(BETA_GRID))
     Threads.@threads for i1 in eachindex(VF)
         for i2 in eachindex(VP), i3 in eachindex(VO)
@@ -171,6 +180,35 @@ println(rpad("fitted_values", 22), " β = ", best.beta, "   loglik = ", round(be
         "   values: ", join(["$(o) = $(best.values[o])" for o in OUTCOMES], ", "))
 for (o, g) in VALUE_GRID
     best.values[o] in (first(g), last(g)) && println("  note: $(o) is at the edge of its grid")
+end
+
+# Ablations with the outcome values refit: each ablation gets the same freedom
+# as the fitted-values model (β + three values), so the comparison is fair.
+# (The β = 0 ablation, "fitted_values_beta0", is added below.)
+for name in (:ignore_urgency, :ignore_reversibility, :prior_infection, :prior_autoimmune)
+    base = VARIANTS[name]
+    dq, dig = case_terms(base)
+    b = grid_best(value_grid_ll(k_case, n_case; Δq = dq, ΔIG = dig))
+    cfg = ModelConfig(use_urgency = base.use_urgency, use_reversibility = base.use_reversibility,
+                      prior = base.prior, values = b.values)
+    @assert all(isapprox(p_treat(cfg, c, b.beta),
+                         1 / (1 + exp(-TAU * (dq[j, :]' * [b.values[o] for o in OUTCOMES] + b.beta * dig[j]))))
+                for (j, c) in enumerate(CASES))
+    model = "fitted_values_$(name)"
+    # An outcome the ablated agent never believes can happen (organ failure when
+    # ignoring urgency, partial recovery when ignoring reversibility) does not
+    # affect its choices, so its value is unidentified and not counted in k.
+    unused = [o for (o, used) in ((:organ_failure, base.use_urgency),
+                                  (:partial_recovery, base.use_reversibility)) if !used]
+    ka = k - length(unused)
+    push!(fits, (model = model, level = "pooled", participant_id = "", beta = b.beta,
+                 loglik = b.loglik, n_obs = n, aic = 2ka - 2b.loglik, bic = ka * log(n) - 2b.loglik))
+    for c in CASES
+        push!(preds, (model = model, predict(cfg, c, b.beta)...))
+    end
+    values_df[!, "fitted_$(name)"] = [o in unused ? missing : b.values[o] for o in OUTCOMES]
+    println(rpad(model, 36), " β = ", b.beta, "   loglik = ", round(b.loglik, digits = 2),
+            "   values: ", join(["$(o) = $(o in unused ? "unused" : b.values[o])" for o in OUTCOMES[3:end]], ", "))
 end
 
 # ---------------------------------------------------------------------------

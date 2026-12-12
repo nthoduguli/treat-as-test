@@ -55,7 +55,8 @@ const VARIANTS = Dict(
     :full                 => ModelConfig(),
     :ignore_urgency       => ModelConfig(use_urgency=false),
     :ignore_reversibility => ModelConfig(use_reversibility=false),
-    :unequal_prior        => ModelConfig(prior=[0.7, 0.3]))
+    :prior_infection      => ModelConfig(prior=[0.3, 0.7]),   # infection more likely
+    :prior_autoimmune     => ModelConfig(prior=[0.7, 0.3]))   # autoimmune disease more likely
 
 # The case features the agent uses when it computes utilities (after ablation).
 believed_urgent(cfg, urgent)         = cfg.use_urgency ? urgent : false

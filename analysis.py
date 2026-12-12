@@ -494,42 +494,49 @@ pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows + condition_rows[1:]).t
 # ---------------------------------------------------------------------------
 V_HAND, V_FIT = r"prespecified $V(o)$", r"fitted $V(o)$"
 
-# Figure 5: human vs. held-out model p(treat), prespecified V(o) only. With β fitted,
-# each case is predicted by the model refit to the other 7 cases
-# (leave-one-case-out). With β = 0 the model has no free parameters, so its
-# held-out predictions are just its predictions.
+# Figure 5: human vs. held-out model p(treat) for all four combinations of
+# β (fitted / 0) × V(o) (fitted / prespecified). Each case is predicted by the
+# model refit to the other 7 cases (leave-one-case-out); β = 0 with
+# prespecified V(o) has no free parameters, so its held-out predictions are
+# just its predictions. Points: the combination with the highest held-out r.
 cv = pd.read_csv(RESULTS / "cv_leave_one_case_out.csv").rename(columns={"case_id": "case"})
 hand_b0 = sweep[(sweep.model == MAIN) & (sweep.beta == 0)][["case", "p_treat"]]
-m = (cv.merge(per_case[["case", "rate", "drug"]], on="case")
+m = (cv.merge(per_case[["case", "rate", "drug", "urgent", "reversible"]], on="case")
        .merge(hand_b0.rename(columns={"p_treat": "p_hand_beta0"}), on="case"))
-r_cv = {k: np.corrcoef(m[k], m.rate)[0, 1] for k in ["p_hand_set", "p_hand_beta0"]}
-V_HAND_FIT, V_HAND_B0 = rf"fitted $\beta$, {V_HAND}", rf"$\beta = 0$, {V_HAND}"
+COMBOS = {"p_fitted_values": rf"fitted $\beta$, {V_FIT}",
+          "p_beta0":         rf"$\beta = 0$, {V_FIT}",
+          "p_hand_set":      rf"fitted $\beta$, {V_HAND}",
+          "p_hand_beta0":    rf"$\beta = 0$, {V_HAND}"}
+r_cv = {k: np.corrcoef(m[k], m.rate)[0, 1] for k in COMBOS}
+best_key = max(r_cv, key=r_cv.get)
 fig, ax = plt.subplots(figsize=(COL_W, 3.15), layout="constrained")
-for _, r in m.iterrows():
-    ax.plot([r.p_hand_beta0, r.p_hand_set], [r.rate, r.rate], color=NEUTRAL, lw=0.6, zorder=1)
-ax.scatter(m.p_hand_set, m.rate, marker="o", s=16, facecolor="white", edgecolor=NEUTRAL,
-           lw=0.8, label=V_HAND_FIT, zorder=1.5)
 for drug, marker, color in [("steroids", "o", STEROIDS), ("control", "s", CONTROL)]:
     d = m[m.drug == drug]
-    ax.scatter(d.p_hand_beta0, d.rate, marker=marker, s=24, color=color, edgecolor="white",
-               lw=0.8, label=f"{drug} ({V_HAND_B0})", zorder=2)
-# Case numbers beside the filled (β = 0) points; offsets in points avoid overlaps.
-CASE_OFFSET = {1: (0, 5), 3: (0, 5), 5: (-6, -3), 7: (0, 5)}
+    ax.scatter(d[best_key], d.rate, marker=marker, s=24, color=color, edgecolor="white",
+               lw=0.8, label=drug, zorder=2)
+# Condition code beside each point (U/NU = urgent/nonurgent, R/IR =
+# reversible/irreversible); drug is shown by color and marker. Offsets in
+# points avoid overlaps.
+CASE_OFFSET = {3: (-5, 0), 5: (-5, 0), 8: (-5, 0)}   # left of the point, off the diagonal
 for _, r in m.iterrows():
     dx, dy = CASE_OFFSET.get(r.case, (5, 0))
-    ax.annotate(str(r.case), (r.p_hand_beta0, r.rate), xytext=(dx, dy), textcoords="offset points",
+    code = ("U" if r.urgent else "NU") + "·" + ("R" if r.reversible else "IR")
+    ax.annotate(code, (r[best_key], r.rate), xytext=(dx, dy), textcoords="offset points",
                 fontsize=6.5, color=MUTED, ha="center" if dx == 0 else ("left" if dx > 0 else "right"),
                 va="bottom" if dy > 0 else ("top" if dy < 0 else "center"))
 identity_axes(ax, 0, 1.02)
 ax.lines[-1].set_linewidth(0.7)
-for k, (key, lab) in enumerate([("p_hand_set", V_HAND_FIT), ("p_hand_beta0", V_HAND_B0)]):
-    ax.text(0.97, 0.04 + 0.065 * (1 - k), f"{lab}:  r = {r_cv[key]:.2f}", transform=ax.transAxes,
-            ha="right", fontsize=6.5, color=INK)
-ax.text(0.97, 0.04 + 0.065 * 2, "held-out r", transform=ax.transAxes, ha="right", fontsize=6.5,
-        color=INK, fontweight="bold")
-ax.set_xlabel("model p(treat), held out (leave-one-case-out)")
+for k, (key, lab) in enumerate(COMBOS.items()):
+    ax.text(0.97, 0.04 + 0.065 * (len(COMBOS) - 1 - k), f"{lab}:  r = {r_cv[key]:.2f}",
+            transform=ax.transAxes, ha="right", fontsize=6.5,
+            color=INK if key == best_key else MUTED, fontweight="bold" if key == best_key else "normal")
+ax.text(0.97, 0.04 + 0.065 * len(COMBOS), "held-out r", transform=ax.transAxes, ha="right",
+        fontsize=6.5, color=INK, fontweight="bold")
+ax.set_xlabel(f"model p(treat), held out ({COMBOS[best_key]})")
 ax.set_ylabel("human p(treat)")
-ax.legend(frameon=False, loc="upper left", handletextpad=0.3)
+leg = ax.legend(frameon=False, loc="upper left", handletextpad=0.3)
+ax.text(0.03, 0.83, "U/NU = urgent/nonurgent\nR/IR = reversible/irreversible", transform=ax.transAxes,
+        fontsize=6.5, color=MUTED, va="top", ha="left", linespacing=1.4)
 save(fig, "fig5_fit", synthetic)
 
 # Figure 4: log-likelihood of the choices as a function of β, outcome values held
@@ -552,30 +559,50 @@ ax.plot(best.beta, best.loglik, "o", color=INK, ms=3.5)
 lo, hi = ax.get_ylim()
 ax.text(curve.beta.min() + 0.8, lo + 0.03 * (hi - lo), "β < 0:\naverse to treat-as-test action",
         fontsize=6.5, color=MUTED, va="bottom")
-ax.annotate(rf"fitted $\beta$ = {beta_main:g}".replace("-", "−"), (best.beta, best.loglik),
-            xytext=(best.beta + 2.5, lo + 0.45 * (hi - lo)), fontsize=6.5, color=INK,
+# 95% profile-likelihood CIs for β (horizontal bars through each peak).
+# Prespecified V(o): β is the only free parameter, so the curve is its own
+# profile; the CI is every β within χ²₁(0.95)/2 = 1.92 of the maximum.
+# Fitted V(o): the gray curve holds the values fixed, so use the joint profile
+# (values re-optimized at each β) from fit.jl.
+inside = curve.beta[curve.loglik >= best.loglik - stats.chi2.ppf(0.95, 1) / 2]
+ci_main = (inside.min(), inside.max())
+ci_fit = pd.read_csv(RESULTS / "parameter_ci.csv").set_index("parameter").loc["beta", ["ci_low", "ci_high"]]
+def fmt_ci(b, ci):
+    # CI shown as the bar only; the interval values are in the caption/text.
+    return rf"fitted $\beta$ = {b:g}".replace("-", "−")
+ax.errorbar(best.beta, best.loglik, xerr=[[best.beta - ci_main[0]], [ci_main[1] - best.beta]],
+            fmt="none", ecolor=INK, elinewidth=0.8, capsize=2, capthick=0.8, zorder=4)
+ax.annotate(fmt_ci(beta_main, ci_main), (best.beta, best.loglik),
+            xytext=(best.beta + 2.5, lo + 0.45 * (hi - lo)), fontsize=6.5, color=INK, va="top",
             arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6))
 # Fitted β under the fitted V(o) (peak of the gray curve).
 best_fit = curve_fit.loc[curve_fit.loglik.idxmax()]
+ax.errorbar(best_fit.beta, best_fit.loglik, xerr=[[best_fit.beta - ci_fit.ci_low], [ci_fit.ci_high - best_fit.beta]],
+            fmt="none", ecolor=NEUTRAL, elinewidth=0.8, capsize=2, capthick=0.8, zorder=3)
 ax.plot(best_fit.beta, best_fit.loglik, "o", color=NEUTRAL, ms=3.5, zorder=3)
-ax.annotate(rf"fitted $\beta$ = {best_fit.beta:g}".replace("-", "−"), (best_fit.beta, best_fit.loglik),
-            xytext=(-12, best_fit.loglik - 0.02 * (hi - lo)), ha="right", va="center",
+ax.annotate(fmt_ci(best_fit.beta, (ci_fit.ci_low, ci_fit.ci_high)), (best_fit.beta, best_fit.loglik),
+            xytext=(-13, best_fit.loglik + 0.02 * (hi - lo)), ha="right", va="center",
             fontsize=6.5, color=MUTED, arrowprops=dict(arrowstyle="-", color=NEUTRAL, lw=0.6))
+ax.set_ylim(lo, hi + 0.1 * (hi - lo))   # headroom for the fitted-V(o) label
 ax.set_xlabel("β (weight on information gain)")
 ax.set_ylabel("log-likelihood of choices")
 ax.legend(frameon=False, loc="upper right", handlelength=1.5)
 save(fig, "fig4_beta", synthetic)
 
-# Figure 6: ablations of the main model (prespecified V(o), β fitted): ΔBIC of each
-# ablation relative to the main model. Positive = the ablation fits worse, so
+# Figure 6: ablations of the fitted-V(o) model (β and V(o) fitted): ΔBIC of each
+# ablation relative to it. Each ablation refits β and the outcome values (fit.jl),
+# so every model gets the same freedom. Positive = the ablation fits worse, so
 # the removed component helps explain the choices.
 # Thematic order: case features (urgency, reversibility), beliefs about the
 # disease (prior), then the value of information (β).
-ABLATIONS = {"ignore_urgency": "ignore urgency", "ignore_reversibility": "ignore reversibility",
-             "unequal_prior": "unequal prior", "full_beta0": r"$\beta = 0$"}
+ABLATIONS = {"fitted_values_ignore_urgency": "ignore urgency",
+             "fitted_values_ignore_reversibility": "ignore reversibility",
+             "fitted_values_prior_infection": "P(infection) = 0.7",
+             "fitted_values_prior_autoimmune": "P(autoimmune) = 0.7",
+             "fitted_values_beta0": r"$\beta = 0$"}
 cmp_ = fits[fits.level == "pooled"].set_index("model")
-dbic = (cmp_.bic.loc[list(ABLATIONS)] - cmp_.bic.loc[MAIN])
-fig, ax = plt.subplots(figsize=(COL_W, 1.85), layout="constrained")
+dbic = (cmp_.bic.loc[list(ABLATIONS)] - cmp_.bic.loc[FIT])
+fig, ax = plt.subplots(figsize=(COL_W, 2.1), layout="constrained")
 yy = np.arange(len(dbic))
 ax.barh(yy, dbic.values, 0.6, color=MODEL)
 ax.axvline(0, color=INK, lw=0.7)
@@ -587,7 +614,7 @@ ax.set_yticks(yy, [ABLATIONS[k] for k in dbic.index])
 ax.invert_yaxis()
 lo = min(dbic.min(), 0)
 ax.set_xlim(lo - 0.2 * (dbic.max() - lo), dbic.max() * 1.22)
-ax.set_xlabel("ΔBIC vs. main model\n(positive = ablation fits worse)")
+ax.set_xlabel(rf"ΔBIC vs. fitted $\beta$, {V_FIT}" + "\n(positive = ablation fits worse)")
 save(fig, "fig6_comparison", synthetic)
 
 # ---------------------------------------------------------------------------
