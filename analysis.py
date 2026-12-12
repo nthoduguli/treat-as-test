@@ -100,7 +100,7 @@ fits = pd.read_csv(RESULTS / "fitted_beta.csv")
 sweep = pd.read_csv(RESULTS / "beta_sweep.csv").rename(columns={"case_id": "case"})
 FIGS.mkdir(parents=True, exist_ok=True)
 
-# Main model: hand-set outcome values V(o) with β fitted ("full"). The model
+# Main model: prespecified outcome values V(o) with β fitted ("full"). The model
 # with V(o) fitted jointly ("fitted_values") is kept as a comparison in Fig 6.
 MAIN, FIT = "full", "fitted_values"
 main = preds[preds.model == MAIN].merge(cases, on="case")
@@ -382,7 +382,7 @@ for k, (dx, drug, color) in enumerate([(-w / 2 - 0.01, "steroids", STEROIDS), (w
     ax.bar(x + dx, d.rate, w, color=color, label=drug)
     ax.errorbar(x + dx, d.rate, yerr=[d.rate - d.lo, d.hi - d.rate], fmt="none", **ERR)
     ax.scatter(x + dx, model_p.loc[d.case], marker="D", s=16, color=MODEL, edgecolor="white",
-               lw=0.7, zorder=5, label=r"model (hand-set $V(o)$)" if k == 0 else None)
+               lw=0.7, zorder=5, label=r"model (prespecified $V(o)$)" if k == 0 else None)
 # Paired test per condition: exact McNemar on participants who chose
 # differently for the steroid and control case.
 wide = data.pivot_table(index="participant", columns=["urgent", "reversible", "drug"],
@@ -491,9 +491,9 @@ pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows + condition_rows[1:]).t
 # ---------------------------------------------------------------------------
 # Figures 5–7: model vs. humans
 # ---------------------------------------------------------------------------
-V_HAND, V_FIT = r"hand-set $V(o)$", r"fitted $V(o)$"
+V_HAND, V_FIT = r"prespecified $V(o)$", r"fitted $V(o)$"
 
-# Figure 5: human vs. held-out model p(treat), hand-set V(o) only. With β fitted,
+# Figure 5: human vs. held-out model p(treat), prespecified V(o) only. With β fitted,
 # each case is predicted by the model refit to the other 7 cases
 # (leave-one-case-out). With β = 0 the model has no free parameters, so its
 # held-out predictions are just its predictions.
@@ -532,7 +532,7 @@ ax.legend(frameon=False, loc="upper left", handletextpad=0.3)
 save(fig, "fig5_fit", synthetic)
 
 # Figure 6: log-likelihood of the choices as a function of β, outcome values held
-# at their fitted (or hand-set) values
+# at their fitted (or prespecified) values
 y = data.treat.to_numpy()
 def sweep_curve(model):
     rows = []
@@ -559,7 +559,7 @@ ax.set_ylabel("log-likelihood of choices")
 ax.legend(frameon=False, loc="upper right", handlelength=1.5)
 save(fig, "fig6_beta", synthetic)
 
-# Figure 7: ablations of the main model (hand-set V(o), β fitted): ΔBIC of each
+# Figure 7: ablations of the main model (prespecified V(o), β fitted): ΔBIC of each
 # ablation relative to the main model. Positive = the ablation fits worse, so
 # the removed component helps explain the choices.
 # Thematic order: case features (urgency, reversibility), beliefs about the
