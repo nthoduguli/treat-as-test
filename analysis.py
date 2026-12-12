@@ -6,14 +6,14 @@ r"""analysis.py: figures and statistics for the treat-as-test study.
 Reads results/ (written by src/fit.jl) and the long-format data, then saves
 figures (.pdf for LaTeX, .png for previewing) to results/figures/, each drawn
 at its final printed size for a two-column paper (text width 7.0 in, column
-width 3.35 in), so include them at natural size, e.g. \includegraphics{fig3a_choices.pdf}:
+width 3.35 in), so include them at natural size, e.g. \includegraphics{fig3_choices.pdf}:
   fig1_task          text width    task and setup (one example case)
   fig2_model         text width    model diagram
-  fig3a_choices      column width  p(treat) per scenario, steroids vs. control, with model
-  fig3b_diagnosis    column width  diagnosis ratings vs. the Bayesian observer
-  fig4a_fit          column width  human vs. held-out model p(treat)
-  fig4b_beta         column width  log-likelihood as a function of β
-  fig4c_comparison   column width  model comparison (ΔBIC)
+  fig3_choices       column width  p(treat) per scenario, steroids vs. control, with model
+  fig4_diagnosis     column width  diagnosis ratings vs. the Bayesian observer
+  fig5_fit           column width  human vs. held-out model p(treat)
+  fig6_beta          column width  log-likelihood as a function of β
+  fig7_comparison    column width  ablations of the main model (ΔBIC)
 plus results/human_stats.csv and results/model_comparison.csv.
 """
 import sys
@@ -51,7 +51,6 @@ plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False,
                      "xtick.major.size": 2.5, "ytick.major.size": 2.5,
                      "lines.linewidth": 1.2, "pdf.fonttype": 42,
                      "figure.constrained_layout.h_pad": 0.02, "figure.constrained_layout.w_pad": 0.02})
-PANEL_LETTERS = True   # set False if LaTeX subcaptions label the panels instead
 rng = np.random.default_rng(0)
 
 # The four urgency × reversibility conditions, in plotting order.
@@ -68,18 +67,6 @@ def save(fig, name, synthetic):
         fig.savefig(FIGS / f"{name}.{ext}", dpi=300)
     plt.close(fig)
     print("saved", FIGS / f"{name}.pdf", "(+ .png)")
-
-
-def panel_label(ax, letter, x=-0.12, y=1.04):
-    if PANEL_LETTERS:
-        ax.text(x, y, letter, transform=ax.transAxes, fontsize=9, fontweight="bold",
-                color=INK, va="bottom", ha="left")
-
-
-def fig_label(fig, letter):
-    """Panel letter in the figure's top-left corner (for one-panel figure files)."""
-    if PANEL_LETTERS:
-        fig.text(0.004, 0.996, letter, fontsize=9, fontweight="bold", color=INK, va="top", ha="left")
 
 
 def boot_ci(x, n=5000):
@@ -114,7 +101,7 @@ sweep = pd.read_csv(RESULTS / "beta_sweep.csv").rename(columns={"case_id": "case
 FIGS.mkdir(parents=True, exist_ok=True)
 
 # Main model: hand-set outcome values V(o) with β fitted ("full"). The model
-# with V(o) fitted jointly ("fitted_values") is kept as a comparison in Fig 4.
+# with V(o) fitted jointly ("fitted_values") is kept as a comparison in Fig 6.
 MAIN, FIT = "full", "fitted_values"
 main = preds[preds.model == MAIN].merge(cases, on="case")
 fitv = preds[preds.model == FIT].merge(cases, on="case")
@@ -368,7 +355,7 @@ for b, lab in [(decide, "belief $P(d)$"), (outcome, "true $d$"), (diagnose, "pri
 save(fig, "fig2_model", synthetic)
 
 # ---------------------------------------------------------------------------
-# Figure 3: human results
+# Figures 3–4: human results
 # ---------------------------------------------------------------------------
 def stars(p):
     return "***" if p < 0.001 else "**" if p < 0.01 else "*" if p < 0.05 else "ns"
@@ -385,7 +372,7 @@ def sig_bracket(ax, x0, x1, y, p, fontsize=7, tick=0.0):
 
 ERR = dict(ecolor=INK, elinewidth=0.7, capsize=2, capthick=0.7)
 
-# (a) p(treat) per scenario: steroids vs. control side by side in each condition
+# Figure 3: p(treat) per scenario: steroids vs. control side by side in each condition
 fig, ax = plt.subplots(figsize=(COL_W, 2.45), layout="constrained")
 x = np.arange(len(CONDS))
 w = 0.38
@@ -431,10 +418,9 @@ ax.set_yticks(np.linspace(0, 1, 6))
 ax.set_ylabel("p(treat)")
 ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3,
           handlelength=1.2, columnspacing=1.2, handletextpad=0.4)
-fig_label(fig, "a")
-save(fig, "fig3a_choices", synthetic)
+save(fig, "fig3_choices", synthetic)
 
-# (b) diagnosis ratings, grouped by the outcome participants saw. Horizontal so
+# Figure 4: diagnosis ratings, grouped by the outcome participants saw. Horizontal so
 # the group labels fit a single column.
 DIAG_GROUPS = [  # (label, selector, color)
     ("steroids → improved", (data.drug == "steroids") & (data.treat == 1) & (data.outcome_seen == "improve"), STEROIDS),
@@ -468,8 +454,7 @@ ax.set_xticks(range(1, 8), ["1\nautoimmune", "2", "3", "4\nequally likely", "5",
 ax.set_xlabel("diagnosis rating")
 fig.legend(*ax.get_legend_handles_labels(), frameon=False, loc="outside lower center", ncol=3,
            handlelength=1.0, columnspacing=0.9, handletextpad=0.35, fontsize=6.3)
-fig_label(fig, "b")
-save(fig, "fig3b_diagnosis", synthetic)
+save(fig, "fig4_diagnosis", synthetic)
 
 # Main effects on p(treat), per-participant marginal rates (reported in human_stats.csv).
 FACTORS = [("urgency", "urgent", ["nonurgent", "urgent"]),
@@ -504,11 +489,11 @@ for name, diff, l0, l1, r0, r1 in [
 pd.DataFrame(stat_rows + mcnemar_rows + interaction_rows + condition_rows[1:]).to_csv(RESULTS / "human_stats.csv", index=False)
 
 # ---------------------------------------------------------------------------
-# Figure 4: model vs. humans
+# Figures 5–7: model vs. humans
 # ---------------------------------------------------------------------------
 V_HAND, V_FIT = r"hand-set $V(o)$", r"fitted $V(o)$"
 
-# (a) human vs. held-out model p(treat), hand-set V(o) only. With β fitted,
+# Figure 5: human vs. held-out model p(treat), hand-set V(o) only. With β fitted,
 # each case is predicted by the model refit to the other 7 cases
 # (leave-one-case-out). With β = 0 the model has no free parameters, so its
 # held-out predictions are just its predictions.
@@ -544,10 +529,9 @@ ax.text(0.97, 0.04 + 0.065 * 2, "held-out r", transform=ax.transAxes, ha="right"
 ax.set_xlabel("model p(treat), held out (leave-one-case-out)")
 ax.set_ylabel("human p(treat)")
 ax.legend(frameon=False, loc="upper left", handletextpad=0.3)
-fig_label(fig, "a")
-save(fig, "fig4a_fit", synthetic)
+save(fig, "fig5_fit", synthetic)
 
-# (b) log-likelihood of the choices as a function of β, outcome values held
+# Figure 6: log-likelihood of the choices as a function of β, outcome values held
 # at their fitted (or hand-set) values
 y = data.treat.to_numpy()
 def sweep_curve(model):
@@ -573,10 +557,9 @@ ax.annotate(rf"fitted $\beta$ = {beta_main:g}".replace("-", "−"), (best.beta, 
 ax.set_xlabel("β (weight on information gain)")
 ax.set_ylabel("log-likelihood of choices")
 ax.legend(frameon=False, loc="upper right", handlelength=1.5)
-fig_label(fig, "b")
-save(fig, "fig4b_beta", synthetic)
+save(fig, "fig6_beta", synthetic)
 
-# (c) ablations of the main model (hand-set V(o), β fitted): ΔBIC of each
+# Figure 7: ablations of the main model (hand-set V(o), β fitted): ΔBIC of each
 # ablation relative to the main model. Positive = the ablation fits worse, so
 # the removed component helps explain the choices.
 # Thematic order: case features (urgency, reversibility), beliefs about the
@@ -598,8 +581,7 @@ ax.invert_yaxis()
 lo = min(dbic.min(), 0)
 ax.set_xlim(lo - 0.2 * (dbic.max() - lo), dbic.max() * 1.22)
 ax.set_xlabel("ΔBIC vs. main model\n(positive = ablation fits worse)")
-fig_label(fig, "c")
-save(fig, "fig4c_comparison", synthetic)
+save(fig, "fig7_comparison", synthetic)
 
 # ---------------------------------------------------------------------------
 # Tables

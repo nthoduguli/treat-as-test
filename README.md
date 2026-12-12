@@ -40,11 +40,11 @@ results/
   figures/                     # .pdf (for LaTeX) + .png (preview), drawn at print size
     fig1_task                  # text width   task and setup (example case)
     fig2_model                 # text width   model diagram
-    fig3a_choices              # column width p(treat) per scenario, steroids vs. control, with model
-    fig3b_diagnosis            # column width diagnosis ratings vs. the Bayesian observer
-    fig4a_fit                  # column width human vs. held-out (leave-one-case-out) model p(treat)
-    fig4b_beta                 # column width log-likelihood as a function of β
-    fig4c_comparison           # column width ΔBIC of each ablation vs. the main model
+    fig3_choices               # column width p(treat) per scenario, steroids vs. control, with model
+    fig4_diagnosis             # column width diagnosis ratings vs. the Bayesian observer
+    fig5_fit                   # column width human vs. held-out (leave-one-case-out) model p(treat)
+    fig6_beta                  # column width log-likelihood as a function of β
+    fig7_comparison            # column width ΔBIC of each ablation vs. the main model
 ```
 
 ## Figures in LaTeX
@@ -57,13 +57,12 @@ than scaling them:
 \begin{figure*}[t] \centering \includegraphics{figures/fig2_model.pdf}
   \caption{...} \end{figure*}
 
-\begin{figure}[t] \centering \includegraphics{figures/fig3a_choices.pdf}
+\begin{figure}[t] \centering \includegraphics{figures/fig3_choices.pdf}
   \caption{...} \end{figure}
 ```
 
-Panel letters are drawn into each file. Set `PANEL_LETTERS = False` in
-`analysis.py` if you label panels with `subcaption` instead. To change the target
-widths, edit `TEXT_W` and `COL_W`.
+Each file is one numbered figure (no panel letters). To change the target
+widths, edit `TEXT_W` and `COL_W` in `analysis.py`.
 
 ## How to run
 
